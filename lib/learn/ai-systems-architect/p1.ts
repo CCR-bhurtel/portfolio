@@ -10,6 +10,9 @@ export const phase1: Phase = {
     {
       id: "1.1",
       title: "Core Architectural Principles",
+      weeks: "Weeks 1–3",
+      deliverable:
+        "Three architecture docs (URL shortener, rate limiter, chat system) and five one-page critiques of real production systems.",
       summary:
         "The core toolkit for reasoning about any system at scale: how to add capacity, what you give up once data lives in more than one place, and how to keep serving when parts break.\n\nAlmost every design decision you will make later traces back to one of these three questions. Learn the options, but spend most of your time on what each option costs.",
       topics: [
@@ -199,6 +202,9 @@ export const phase1: Phase = {
     {
       id: "1.2",
       title: "Distributed Systems Deep Dive",
+      weeks: "Weeks 4–6",
+      deliverable:
+        "Paper notes on GFS, Bigtable, Dynamo and Spanner, and a 3-page design doc for Twitter compared against published designs.",
       summary:
         "Module 1.1 named the building blocks. This one opens them up: how data is split across machines, how replicas stay in agreement, how several nodes commit or coordinate as one, and how a system orders events when no two clocks agree.\n\nThese mechanisms sit underneath every database, queue and vector store you will choose later. You will rarely implement them, but you need to know what each one guarantees, what it costs and how it fails, so you can read a vendor's consistency claims critically.",
       topics: [

@@ -143,6 +143,19 @@ function Body({
             <p key={p}>{p}</p>
           ))}
         </div>
+        {node.kind === "module" && (m.weeks || m.deliverable) && (
+          <div className="mt-6 rounded border-[1.5px] border-ink bg-ink px-5 py-4 text-paper">
+            <div className={`flex flex-wrap justify-between gap-3 text-ash ${monoLabel}`}>
+              <span>What you&rsquo;ll produce</span>
+              {m.weeks && <span>{m.weeks}</span>}
+            </div>
+            {m.deliverable && (
+              <p className="mt-2 text-[17px] font-medium leading-snug tracking-[-.01em]">
+                {m.deliverable}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="h-1.5 min-w-[140px] flex-1 bg-rule">
@@ -352,6 +365,11 @@ function ItemList({ module: m, topic, progress, readOnly, onToggle }: ListProps 
                     </li>
                   ))}
                 </ul>
+              )}
+              {detail?.example && (
+                <pre className="mt-3 overflow-x-auto rounded border-[1.5px] border-rule bg-white px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-ink">
+                  {detail.example}
+                </pre>
               )}
             </div>
           </li>

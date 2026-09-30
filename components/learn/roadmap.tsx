@@ -89,10 +89,16 @@ export default function RoadmapView({
     if (key) document.getElementById(key)?.focus({ preventScroll: true });
   };
 
-  // Deep link: /learn/<slug>#1.1/scalability-patterns opens that node
+  // Deep link: /learn/<slug>#1.1/scalability-patterns opens that node, on
+  // load and when the hash is edited (replaceState in open() doesn't fire it)
   useEffect(() => {
-    const key = decodeURIComponent(location.hash.slice(1));
-    if (all.some((n) => n.key === key)) open(key);
+    const fromHash = () => {
+      const key = decodeURIComponent(location.hash.slice(1));
+      if (all.some((n) => n.key === key)) open(key);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
   }, [all, open]);
 
   // Tick at once, then save; a failed save reverts just those ids
@@ -373,7 +379,9 @@ function ModuleRow({
             state === "done" ? "text-paper/80" : "text-ash"
           )}
         >
-          <span>{m.id} · Module</span>
+          <span>
+            {m.id} · {m.weeks ? m.weeks.replace(/^Weeks?\s*/, "Wk ") : "Module"}
+          </span>
           <span>{state === "done" ? "✓ Done" : `${done}/${ids.length}`}</span>
         </span>
         <span className="mt-2 block text-[20px] font-medium leading-[1.12] tracking-[-.02em]">

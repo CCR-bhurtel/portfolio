@@ -1,545 +1,550 @@
-import type { Exercise, Phase } from "../model";
-
-/** The four deliverables every capstone produces */
-export const deliverables: Exercise[] = [
-  {
-    title: "Architecture diagram",
-    d: "Use Excalidraw, Lucidchart or a similar tool.",
-    steps: [
-      "Show every component, data store and external system",
-      "Mark data flows, sync vs async calls and trust boundaries",
-      "Highlight the latency-critical path",
-    ],
-  },
-  {
-    title: "Design document",
-    d: "10–15 pages that an architecture review could sign off on.",
-    steps: [
-      "Requirements, including the non-functional ones: latency, throughput, availability and compliance",
-      "Data model and API design",
-      "Scaling strategy, with rough capacity numbers",
-      "Failure modes: what breaks, what the user sees and how the system recovers",
-      "Security and cost: the threat model and a monthly cost estimate",
-    ],
-  },
-  {
-    title: "Trade-off analysis",
-    d: "Why you chose X over Y for each key decision.",
-    steps: [
-      "For each key decision, list the options you considered",
-      "Name the criteria that decided it and what you gave up",
-      "State what would have to change for you to choose differently",
-    ],
-  },
-  {
-    title: "Recorded walkthrough",
-    d: "A 15-minute recording that explains the design.",
-    steps: [
-      "Follow one request or event through the system end to end",
-      "Explain the three most important trade-offs",
-      "Close with the biggest open risk and how you would reduce it",
-    ],
-  },
-];
+import type { Phase } from "../model";
 
 export const phase7: Phase = {
   n: 7,
-  title: "Capstone: Design Complete Systems",
-  weeks: "Weeks 53–60",
+  title: "Cloud & Infrastructure Architecture",
+  weeks: "Weeks 47–54",
   summary:
-    "Four end-to-end designs that pull the earlier phases together: streaming data, feature stores, model serving, RAG, agents, multi-tenancy, security, compliance and cost. Each one is a design exercise, not a build, and produces the documents an architecture review would ask for: a diagram, a 10–15 page design document, a trade-off analysis and a recorded 15-minute walkthrough.\n\nThe hard part is rarely a single component. It is the seams between them: consistency across services, what fails and who notices, and which requirement gives way when two of them conflict.",
+    "This phase covers where systems actually run: cloud-native application design, infrastructure defined as code, Kubernetes as the common platform, and the observability you need to know whether any of it is working.\n\nAn architect doesn't have to operate clusters, but does have to make sound decisions about them: which failures to design for, how infrastructure changes are reviewed and rolled back, and how reliability is defined and measured. AI workloads raise the stakes with GPUs, large models and costs that grow with every request.",
   modules: [
     {
       id: "7.1",
-      title: "Enterprise Fraud Detection System",
+      title: "Cloud Architecture Patterns",
+      weeks: "Weeks 47–50",
+      deliverable:
+        "A multi-region deployment design with RTO and RPO targets, and a Kubernetes layout for ML training and serving.",
       summary:
-        "Score every payment for fraud within a tight latency budget, and explain each decision to an analyst and an auditor. It pulls together data pipelines and data mesh (Phase 2), feature stores, model serving and RAG (Phase 3), event-driven ingestion (Phase 4), and audit and security (Phase 6).\n\nThe hard part is the latency budget and the feature freshness it forces. At 100K transactions a second, every enrichment lookup and every explanation must fit inside 100 ms, and the features used at scoring time must match the ones the model was trained on.",
+        "Cloud-native design assumes that any machine can disappear at any moment and that capacity is rented by the minute. Applications are built to be stateless and disposable, infrastructure is described in code and changed through review, and a platform like Kubernetes keeps the running system matched to what was declared.\n\nThe central trade-off is control against operational effort. Managed and serverless services remove work but add limits and lock-in; running your own platform gives flexibility that you pay for in people and time.",
       topics: [
         {
-          title: "Requirements",
+          title: "Cloud-Native Design",
           summary:
-            "A throughput target, a latency budget, and an explainability and audit bar. Read them as constraints on each other: the latency budget limits which enrichments and which explanation methods are possible at all.",
+            "Cloud-native applications are built for elastic, unreliable infrastructure: instances start and stop all the time, so no single instance may hold state that matters. The 12-factor methodology captures the habits that make this work.\n\nServerless takes the idea further by hiding servers entirely. It suits spiky, event-triggered work well and steady high load less well.",
           items: [
             {
-              t: "100K transactions per second",
-              d: "Ingest from several sources (card network, web, mobile, partners) at a sustained 100K events a second, with headroom for peaks such as sale days.",
+              t: "12-factor app",
+              d: "A methodology written by Heroku engineers in 2011 for building portable, scalable services. Most of it is now standard practice on any container platform.",
               sub: [
-                "Partitioning: key by account or card so each account's state stays on one worker",
-                "Back-pressure: decide what happens when scoring falls behind: queue, degrade to rules, or approve by default",
+                "Codebase: one codebase in version control, many deploys",
+                "Dependencies: declare and isolate them explicitly; never rely on system-wide packages",
+                "Config: keep config that varies between deploys in the environment, not in code",
+                "Backing services: treat databases, queues and caches as attached resources, swappable by config",
+                "Build, release, run: strictly separate the build, the release (build plus config) and the running process",
+                "Processes: run as stateless processes and keep state in backing services",
+                "Port binding: the app is self-contained and exports its service by binding to a port",
+                "Concurrency: scale out by running more processes",
+                "Disposability: fast startup and graceful shutdown, so instances can be added or killed at any time",
+                "Dev/prod parity: keep development, staging and production as similar as possible",
+                "Logs: treat logs as event streams written to stdout and let the platform collect them",
+                "Admin processes: run one-off tasks such as migrations as separate processes with the same code and config",
               ],
             },
             {
-              t: "Real-time enrichment",
-              d: "Join each transaction with the customer profile, device telemetry and geolocation before scoring. Every lookup sits on the hot path, so it needs a low-latency store or precomputed features, not a warehouse query.",
+              t: "Function-as-a-Service",
+              d: "You deploy functions and the provider runs them on demand, scales them (to zero when idle) and bills per invocation and duration. Examples: AWS Lambda, Azure Functions, Google Cloud Run functions (formerly Cloud Functions).",
             },
             {
-              t: "Sub-100 ms detection",
-              d: "Score each transaction within 100 ms end to end, so the payment can be approved, declined or held in time. Split the budget across ingestion, enrichment, scoring and response, and measure each part.",
+              t: "Event-driven triggers",
+              d: "Functions run in response to events rather than as long-lived servers.",
+              sub: [
+                "Storage events: a file lands in an S3 or Cloud Storage bucket",
+                "HTTP: requests arriving through an API gateway or a function URL",
+                "Queues and streams: messages from SQS, Kinesis or Pub/Sub",
+                "Schedules: cron-style jobs",
+              ],
             },
             {
-              t: "Explainable decisions",
-              d: "Every flag carries reasons an analyst can act on and a customer or regulator can be given, such as the top contributing factors. Store the explanation with the decision rather than recomputing it later against a newer model.",
-            },
-            {
-              t: "Audit and retention",
-              d: "Keep an immutable record of each decision: input features, model version, score, threshold and outcome. Retention periods come from financial regulation, and personal data must still be removed once they expire.",
+              t: "Serverless trade-offs",
+              d: "Little operational work and pay-per-use pricing, with limits that shape the design.",
+              sub: [
+                "Cold starts: the first request to a new instance waits for it to initialise; mitigate with provisioned concurrency or lighter runtimes",
+                "Limits: maximum run time (15 minutes on AWS Lambda), memory and payload caps rule out long or heavy jobs",
+                "Vendor lock-in: triggers, permissions and tooling are provider-specific",
+                "Cost at scale: per-request pricing is cheap for spiky traffic but often dearer than containers under steady high load",
+              ],
             },
           ],
         },
         {
-          title: "Architecture components",
+          title: "Container Patterns",
           summary:
-            "A streaming backbone, a stream processor that computes features, a feature store that serves them, a model server on the scoring path and analyst tools off it. For each component, keep asking whether it sits on the 100 ms path.",
+            "These multi-container patterns, named in Brendan Burns and David Oppenheimer's 2016 paper, run a helper container next to the main application in the same pod, sharing its network and storage. The helper handles a cross-cutting concern so the application, written in any language, doesn't have to.\n\nThey let you reuse one well-tested component across many services, at the cost of an extra container per pod to run and monitor.",
           items: [
             {
-              t: "Event-driven ingestion",
-              d: "Kafka or Kinesis as the durable backbone. Every transaction is an event, partitioned by account so ordering holds per account.",
+              t: "Sidecar",
+              d: "Extends or enhances the main container: log shipping, config reloading, a service mesh proxy. Kubernetes has native sidecars (init containers with restartPolicy: Always, stable since v1.33) that start before the app and keep running alongside it.",
             },
             {
-              t: "Stream processing",
-              d: "Flink or Spark Structured Streaming computes rolling features (spend in the last hour, new device, distance from the last transaction) using keyed state and checkpoints. Flink handles each event as it arrives, while Spark's default micro-batches add latency, which matters on a 100 ms budget.",
+              t: "Ambassador",
+              d: "Proxies the application's connections to the outside world. The app talks to localhost, and the ambassador handles discovery, sharding or retries for the external service.",
             },
             {
-              t: "Feature store",
-              d: "Feast or Tecton keeps an online store for millisecond lookups at scoring time and an offline store with point-in-time correct history for training, so the model sees the same features in both.",
-            },
-            {
-              t: "Model serving",
-              d: "Serve the fraud models, usually gradient-boosted trees or small neural networks, with NVIDIA Triton or a similar model server. vLLM is built for large language models and doesn't belong on this path.",
-              sub: [
-                "Tree models: Triton's FIL backend serves XGBoost and LightGBM models on GPU or CPU",
-                "Dynamic batching: group concurrent requests without breaking the latency budget",
-                "Shadow and canary: run a new model on live traffic alongside the current one before it makes decisions",
-              ],
-            },
-            {
-              t: "RAG for historical patterns",
-              d: "Vector search over confirmed past fraud cases finds similar patterns, and an LLM can summarise them for an analyst. This belongs in the investigation workflow, off the 100 ms path; similarity scores can still feed the model as precomputed features.",
-            },
-            {
-              t: "Analyst dashboard",
-              d: "Superset or Metabase for fraud trends, alert queues and model performance, reading from an analytical store rather than the operational one.",
+              t: "Adapter",
+              d: "Presents the application's output in a standard form, for example translating an app's own metrics format into Prometheus format so every service can be monitored the same way.",
             },
           ],
         },
         {
-          title: "Key decisions",
+          title: "Infrastructure as Code & GitOps",
           summary:
-            "Each decision has more than one defensible answer. What the review looks for is the options you weighed, the criteria that decided it and what you gave up.",
+            "Infrastructure as code (IaC) describes servers, networks and managed services in files that are versioned, reviewed and applied by tools rather than by hand. The tool compares the declared state with what exists and changes only the difference.\n\nGitOps applies the same idea to deployment: Git holds the desired state of the system, and an agent in the cluster continuously pulls and applies it. The hard parts are state, secrets and keeping environments apart.",
           items: [
             {
-              t: "Batch vs stream processing",
-              d: "Streaming gives fresh features at scoring time but costs more to build and run; batch is simpler and cheaper but features lag by hours. Most designs mix both, so the question is which features must be fresh and how much fraud slips through while a feature is stale.",
+              t: "Declarative IaC tools",
+              d: "Terraform and OpenTofu use HCL; Pulumi uses general-purpose languages (TypeScript, Python, Go). All of them plan a change as a diff against the current state before applying it.",
+              sub: [
+                "OpenTofu: the open-source fork created after Terraform moved to the Business Source License in 2023",
+                "Plan review: treat the plan like a code diff; it shows what will be created, changed or destroyed",
+              ],
             },
             {
-              t: "Consistency model",
-              d: "Strong consistency on values like a card's running spend stops two concurrent transactions from both seeing the same unspent limit, but adds coordination latency. Eventual consistency is faster but leaves a short window to exploit; the choice hinges on which values an attacker can race and what that window costs.",
+              t: "State management",
+              d: "The tool records what it manages in a state file that maps code to real resources. It has to be shared, protected and never written by two runs at once.",
+              sub: [
+                "Remote state: keep it in a backend (S3, Google Cloud Storage, HCP Terraform), not on a laptop",
+                "Locking: prevent concurrent applies; Terraform's S3 backend now supports native lock files, and DynamoDB-based locking is deprecated",
+                "Secrets: state can hold sensitive values, so encrypt it and restrict access",
+                "Drift: changes made outside the tool show up in the next plan; detect and reconcile them regularly",
+              ],
             },
             {
-              t: "Data mesh vs data lake",
-              d: "A data mesh lets each source domain (cards, payments, identity) own and publish its data as a product; a central lake gives one team control of quality and one place to build training sets. It hinges on how many source teams there are, how mature they are, and how much cross-domain joining the models need.",
+              t: "Modules",
+              d: "Reusable, versioned components (a network, a Kubernetes cluster, a database with backups) with defined inputs and outputs. They encode your standards once, but modules that try to cover every case become hard to change.",
             },
             {
-              t: "Explainability strategy",
-              d: "SHAP gives consistent per-feature attributions and has a fast exact algorithm for tree models; LIME works with any model but is slower and less stable; hand-built reason codes are fast and readable but must be maintained. It hinges on the model type, whether explanations are computed inside the latency budget or afterwards, and who reads them.",
+              t: "Environment separation",
+              d: "Dev, staging and production need isolated state and credentials.",
+              sub: [
+                "Terraform CLI workspaces: separate state for the same configuration in one backend; HashiCorp says they are not a suitable isolation mechanism when environments need different credentials or access controls",
+                "Separate root configurations and backends per environment: the usual approach for production",
+                "Pulumi stacks: one stack per environment, each with its own config and state",
+              ],
+            },
+            {
+              t: "GitOps",
+              d: "Git is the single source of truth for the desired state, and every change is a commit. The OpenGitOps principles: declarative, versioned and immutable, pulled automatically, continuously reconciled.",
+              sub: [
+                "Pull-based agents: Argo CD or Flux run in the cluster, watch the repository and apply changes, so CI doesn't need cluster credentials",
+                "Drift correction: the agent reverts manual changes that don't match Git",
+                "Rollback: revert the commit and the agent converges back",
+                "Secrets: never store them in Git in plain text; use encrypted secrets or an external secrets manager",
+              ],
+            },
+          ],
+        },
+        {
+          title: "Kubernetes Architecture",
+          summary:
+            "Kubernetes is a set of control loops: you declare the desired state of your workloads through its API, and controllers keep working to make the cluster match it. Knowing its components tells you what breaks when each one fails and which resource fits each kind of workload.\n\nIt is also the default platform for AI serving and training, so GPU scheduling and autoscaling decisions end up here.",
+          items: [
+            {
+              t: "Control plane",
+              d: "The components that store the cluster's desired state and act on it.",
+              sub: [
+                "API server: the front door; every component and user talks to the cluster through it",
+                "etcd: a consistent key-value store (using Raft) that holds all cluster state; back it up",
+                "Scheduler: assigns new pods to nodes based on resource requests, affinity rules and taints",
+                "Controller manager: runs the control loops that reconcile Deployments, nodes, Jobs and more",
+                "Cloud controller manager: integrates with the cloud provider for load balancers and nodes",
+              ],
+            },
+            {
+              t: "Worker nodes",
+              d: "The machines that run the workloads.",
+              sub: [
+                "Kubelet: the node agent; starts pods and reports their status to the API server",
+                "Container runtime: runs the containers (containerd or CRI-O)",
+                "kube-proxy: programs Service routing on each node; some network plugins, such as Cilium, can replace it",
+              ],
+            },
+            {
+              t: "Workload resources",
+              d: "Controllers that manage pods, the smallest unit Kubernetes schedules.",
+              sub: [
+                "Pod: one or more containers that share network and storage and are scheduled together",
+                "Deployment: stateless replicas with rolling updates and rollback",
+                "StatefulSet: stable names and per-pod storage, for databases and brokers",
+                "DaemonSet: one pod per node, for agents such as log collectors and GPU device plugins",
+                "Job and CronJob: run to completion, once or on a schedule",
+              ],
+            },
+            {
+              t: "Networking",
+              d: "Every pod gets its own IP address; higher-level resources give stable addresses and control traffic.",
+              sub: [
+                "Service: a stable virtual IP and DNS name in front of a changing set of pods",
+                "Ingress and Gateway API: route external HTTP traffic into the cluster; the Ingress API is frozen and new features go into Gateway API, and the widely used ingress-nginx controller was retired in March 2026",
+                "NetworkPolicy: allow or deny traffic between pods; only enforced if the network plugin supports it",
+                "Service mesh: an add-on, not part of Kubernetes itself (see 6.2)",
+              ],
+            },
+            {
+              t: "Storage",
+              d: "How pods get storage that outlives them.",
+              sub: [
+                "PersistentVolume (PV): a piece of storage in the cluster, such as a cloud disk",
+                "PersistentVolumeClaim (PVC): a pod's request for storage of a given size and access mode",
+                "StorageClass: describes a type of storage and lets the cluster provision volumes on demand",
+              ],
+            },
+            {
+              t: "Autoscaling",
+              d: "Three layers that work together.",
+              sub: [
+                "Horizontal Pod Autoscaler (HPA): changes the number of replicas based on CPU, memory, custom or external metrics",
+                "Vertical Pod Autoscaler (VPA): an add-on that adjusts pods' CPU and memory requests from observed usage; don't let HPA and VPA act on the same CPU or memory metric",
+                "Cluster Autoscaler: adds nodes when pods can't be scheduled and removes underused ones; Karpenter is a common alternative",
+              ],
             },
           ],
         },
       ],
       mentalModels: [
-        "Draw the 100 ms path first. Everything off it can be slower, cheaper and more elaborate.",
-        "A fraud model is only as good as the match between its training features and its serving features.",
+        "Infrastructure is code: version it, review it and test it like software.",
+        "Immutable infrastructure: replace servers and images rather than changing them in place.",
+        "Everything fails: design for node failures, network partitions and whole-region outages.",
       ],
-      exercises: [...deliverables],
+      exercises: [
+        {
+          title: "Design a multi-region deployment",
+          d: "Requirements: 99.99% availability (about 52 minutes of downtime a year), RTO under 1 hour, RPO under 5 minutes.",
+          steps: [
+            "Choose active-active or active-passive and justify it against the RTO, RPO and cost",
+            "Design the DNS and traffic strategy: health checks, TTLs and how clients fail over",
+            "Design replication for each data store (synchronous or asynchronous) and show how it meets the 5-minute RPO",
+            "Automate failover and decide who or what triggers it",
+            "Write a testing plan: regular failover drills and a game day that takes a whole region out",
+          ],
+        },
+        {
+          title: "Kubernetes architecture for ML workloads",
+          d: "Requirements: train models on GPU nodes and serve them with autoscaling.",
+          steps: [
+            "Design node pools (CPU, GPU for training, GPU for inference) with taints and tolerations so only GPU workloads land on GPU nodes",
+            "Choose the scaling signal for serving: GPU utilisation isn't a built-in HPA metric, so expose it through the NVIDIA DCGM exporter and a metrics adapter, and compare it with request queue depth",
+            "Design model caching so new replicas don't download large weights on every start (a node-local cache or a shared volume)",
+            "Decide how training jobs are scheduled and preempted without starving inference",
+            "Estimate cost: idle GPU time, scale-to-zero options and spot capacity for training",
+          ],
+        },
+      ],
       resources: [
         {
-          kind: "docs",
-          title: "Feast documentation",
-          url: "https://docs.feast.dev/",
-          free: true,
-          note: "Online and offline stores, point-in-time correct training data",
+          kind: "book",
+          title: "Cloud Native Patterns (Cornelia Davis)",
+          url: "https://www.manning.com/books/cloud-native-patterns",
         },
         {
-          kind: "docs",
-          title: "Apache Flink: Stateful Stream Processing",
-          url: "https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/stateful-stream-processing/",
-          free: true,
-          note: "Keyed state, checkpoints and exactly-once state consistency",
-        },
-        {
-          kind: "docs",
-          title: "NVIDIA Triton Inference Server",
-          url: "https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/index.html",
+          kind: "article",
+          title: "The Twelve-Factor App",
+          url: "https://12factor.net/",
           free: true,
         },
         {
-          kind: "docs",
-          title: "SHAP documentation",
-          url: "https://shap.readthedocs.io/en/latest/",
+          kind: "course",
+          title: "Introduction to Kubernetes, LFS158 (Linux Foundation)",
+          url: "https://training.linuxfoundation.org/training/introduction-to-kubernetes/",
           free: true,
+          note: "Architecture and core building blocks, with labs",
+        },
+        {
+          kind: "docs",
+          title: "Kubernetes Documentation: Concepts",
+          url: "https://kubernetes.io/docs/concepts/",
+          free: true,
+          note: "Start with Cluster Architecture and Workloads",
+        },
+        {
+          kind: "docs",
+          title: "Terraform Documentation (HashiCorp)",
+          url: "https://developer.hashicorp.com/terraform/docs",
+          free: true,
+          note: "Read the sections on state, backends and modules",
+        },
+        {
+          kind: "paper",
+          title: "Design Patterns for Container-based Distributed Systems (Burns and Oppenheimer)",
+          url: "https://www.usenix.org/conference/hotcloud16/workshop-program/presentation/burns",
+          free: true,
+          note: "Where the sidecar, ambassador and adapter patterns come from",
         },
       ],
     },
     {
       id: "7.2",
-      title: "Multi-Tenant CRM with AI Lead Scoring",
+      title: "Observability & Monitoring",
+      weeks: "Weeks 51–54",
+      deliverable:
+        "An observability design for a RAG system, and SLIs, SLOs and error budgets for three services.",
       summary:
-        "A SaaS CRM where many companies share one platform, each with its own data, custom fields and AI features. It exercises multi-tenant data design (Phase 2), ML features and RAG (Phase 3), event-driven integration (Phase 4), multi-region deployment (Phase 5), and tenant-level security and cost allocation (Phase 6).\n\nThe hard part is that isolation has to hold everywhere at once: database, caches, search and vector indexes, logs, models and the bill. One tenant's deal appearing in another tenant's AI answer is the failure that ends a SaaS business, and each shortcut that saves cost makes it a little more likely.",
+        "Monitoring tells you when something you anticipated goes wrong; observability lets you ask new questions of a running system and find out why. Both rest on telemetry that is usually described as three pillars (logs, metrics and traces), best correlated by a shared trace id and emitted through a standard such as OpenTelemetry. The Observability Engineering authors push further, towards wide structured events that can be sliced any way you need.\n\nFor an architect the key decisions are what to measure (indicators that reflect what users experience), what to promise (SLOs), and when to wake someone up. AI systems add model quality, data drift and token cost to that list.",
       topics: [
         {
-          title: "Requirements",
+          title: "Logs",
           summary:
-            "SaaS basics (isolation, customisation, global reach) combined with AI features that must respect the same boundaries. Note where they pull against each other: per-tenant custom fields complicate both shared schemas and shared models.",
+            "Logs are timestamped records of discrete events: the most detailed signal, and the most expensive to store and search. Structured logs, with fields instead of free text, make them queryable and let you join them with traces.\n\nDecide up front what to log, how long to keep it and what must never be logged.",
           items: [
             {
-              t: "Tenant isolation",
-              d: "No tenant can read, change or infer another tenant's data, configuration or performance. Isolation covers data, compute (noisy neighbours) and configuration.",
+              t: "Structured logging",
+              d: "Emit logs as JSON or key-value pairs with consistent field names (service, request id, duration), so you can filter and aggregate without regular expressions. Include the trace id so you can jump from a log line to the whole request.",
             },
             {
-              t: "Custom fields per tenant",
-              d: "Tenants add their own fields and objects without a schema migration for each one.",
+              t: "Log aggregation",
+              d: "Ship logs from every instance to a central store for search and retention.",
               sub: [
-                "JSONB column: flexible and indexable in Postgres, with weaker typing and validation",
-                "Entity-attribute-value tables: fully dynamic, but queries become slow and awkward",
-                "Pre-allocated generic columns: fast, but capped in number and opaque to read",
+                "ELK (Elastic Stack): Elasticsearch, Logstash or Beats, and Kibana; full-text indexing and powerful search, but costly at high volume",
+                "Grafana Loki: indexes only labels and stores log lines compressed; much cheaper, but queries scan more data",
+                "Splunk: commercial, mature search and analytics, priced by volume",
               ],
             },
             {
-              t: "AI lead scoring",
-              d: "Predict each lead's probability of converting. Small tenants may not have enough history for a model of their own, which shapes whether you train one global model, one per tenant, or a shared model adjusted per tenant.",
+              t: "Log levels",
+              d: "DEBUG for development detail, INFO for normal events, WARN for unexpected but handled situations, ERROR for failures that need attention. Run production at INFO and make the level changeable at runtime.",
             },
             {
-              t: "RAG for deal insights",
-              d: "Retrieve similar historical deals to explain a score or suggest next steps. Retrieval must only ever return the requesting tenant's deals and, within that tenant, only deals the user may see.",
-            },
-            {
-              t: "Multi-region deployment",
-              d: "Serve global customers with acceptable latency and, for tenants that need it, keep their data in a chosen region.",
+              t: "Cost, retention and privacy",
+              d: "Log volume grows with traffic, so sample noisy logs, set retention by how useful each log type is, and redact personal data and secrets before logs leave the service.",
             },
           ],
         },
         {
-          title: "Architecture components",
+          title: "Metrics",
           summary:
-            "The components are ordinary; what makes the design is where tenant context is attached and enforced. Trace a request from the gateway to the database and the vector index, and check the tenant boundary at every hop.",
+            "Metrics are numeric measurements aggregated over time: cheap to store, fast to query and the natural basis for dashboards and alerts. The trade-off is that aggregation throws detail away, so metrics tell you that something changed but rarely which request or user caused it.\n\nThe main design constraint is cardinality, because every unique combination of labels is a separate time series.",
           items: [
             {
-              t: "Multi-tenant database design",
-              d: "Choose among a database per tenant, a schema per tenant, or shared tables with a tenant id enforced by row-level security.",
+              t: "Time-series databases",
+              d: "Stores built for timestamped numeric samples.",
               sub: [
-                "Row-level security: Postgres policies filter every query by tenant; table owners and roles with BYPASSRLS skip the policies unless the table uses FORCE ROW LEVEL SECURITY",
-                "Tenant context: set the tenant id per connection or transaction in one place in the data access layer, never in individual queries",
+                "Prometheus: pulls (scrapes) metrics from targets, stores them locally and queries them with PromQL; Thanos, Cortex or Mimir add long-term storage",
+                "InfluxDB: a purpose-built time-series database that applications push data into",
+                "TimescaleDB: a time-series extension for PostgreSQL, useful when you want plain SQL",
               ],
             },
             {
-              t: "Event-driven updates",
-              d: "Change data capture (for example Debezium) streams database changes to scoring, search and analytics, and outbound webhooks notify tenants' own systems. Every event carries its tenant id.",
+              t: "Metric types",
+              d: "The four Prometheus metric types.",
+              sub: [
+                "Counter: only goes up (requests served, errors); you query its rate",
+                "Gauge: goes up and down (memory in use, queue depth)",
+                "Histogram: counts observations in buckets; percentiles are computed at query time and can be aggregated across instances",
+                "Summary: computes quantiles in the client; cheap to query, but they can't be aggregated across instances",
+              ],
             },
             {
-              t: "Per-tenant vector isolation",
-              d: "The vector database for RAG enforces tenant boundaries, either with a namespace, collection or index per tenant or with a mandatory tenant filter on every query.",
+              t: "Cardinality",
+              d: "Every unique label combination creates a new series, so a label such as user id or request id can multiply storage and memory by millions. Keep label values bounded and put high-cardinality detail in logs or traces.",
             },
             {
-              t: "Lead scoring feature store",
-              d: "Features such as engagement, firmographics and activity recency, computed per tenant and served online at scoring time, with tenant-specific custom fields mapped into model features.",
-            },
-            {
-              t: "Tenant-aware API gateway",
-              d: "Authenticates the tenant, attaches tenant context to each request, and applies per-tenant rate limits and quotas so one tenant's bulk import can't starve the others.",
+              t: "Alerting rules",
+              d: "Prometheus evaluates alerting rules (a PromQL condition that must hold for a set duration) and fires alerts. Alertmanager then deduplicates, groups, silences and routes them to email, chat or on-call tools.",
             },
           ],
         },
         {
-          title: "Key decisions",
+          title: "Traces",
           summary:
-            "Most of these are the same question asked at different layers: how much isolation to buy, and with what. Keep the answers consistent, or document why a layer differs.",
+            "A distributed trace follows one request through every service it touches, as a tree of timed spans. It is the signal that answers 'where did the time go?' and 'which dependency failed?' in a microservice system or a RAG pipeline.\n\nTracing only works if every hop propagates the trace context, and at scale you have to decide which traces are worth keeping.",
           items: [
             {
-              t: "Tenant isolation strategy",
-              d: "A database per tenant isolates most strongly and makes per-tenant backup and residency easy, but costs the most and slows fleet-wide migrations; shared tables with row-level security are cheapest to run but depend on every path enforcing the tenant filter; schemas sit in between. It hinges on tenant count and size, compliance demands, and whether large tenants will pay for dedicated resources in a tiered model.",
+              t: "Distributed tracing",
+              d: "Each unit of work is a span with a start time, duration, attributes and status, and spans that share a trace id form one trace. Backends store and visualise them.",
+              sub: [
+                "Jaeger: open-source tracing backend, originally built at Uber",
+                "Grafana Tempo: stores traces cheaply in object storage and looks them up by trace id",
+                "Zipkin: the earlier open-source tracer, originally built at Twitter",
+              ],
             },
             {
-              t: "Data governance",
-              d: "Global policies are consistent and easy to audit; per-tenant policies let enterprise customers set their own retention, residency and access rules but multiply the configurations you must test. It hinges on how many tenants need custom terms and whether the product can express them as settings.",
+              t: "Context propagation",
+              d: "Trace and span ids travel with each request, in HTTP headers or message metadata, so the next service attaches its spans to the same trace.",
+              sub: [
+                "W3C Trace Context: the standard traceparent and tracestate headers, and the default in OpenTelemetry",
+                "B3: Zipkin's older header format, still common in existing systems",
+                "Async hops: put the context in message headers so traces continue through queues",
+              ],
             },
             {
-              t: "Cost allocation",
-              d: "Chargeback per tenant needs costs attributed to tenants, which is easy for dedicated resources and hard for shared ones such as a pooled database or a shared model endpoint. It hinges on whether pricing tiers must track real cost and how much metering you are willing to build.",
+              t: "Span relationships",
+              d: "How spans connect to each other.",
+              sub: [
+                "Parent-child: a span created inside another span's work, such as a database call inside a request handler",
+                "Span links: connect causally related spans that aren't parent and child, such as a batch job processing messages from many traces",
+                "Service graph: not a span relationship itself, but a map of which services call which, built by aggregating parent-child spans",
+              ],
             },
             {
-              t: "RAG isolation",
-              d: "Separate indexes or namespaces per tenant give physical isolation and trivial offboarding, but many small indexes can cost more to run; one shared index with a tenant filter is cheaper, but a single missing filter leaks data, and filtered search can be slower. It hinges on tenant count, index sizes, and whether the filter is enforced in one service or trusted to every caller.",
+              t: "Sampling",
+              d: "Keeping every trace is expensive at scale, so choose which ones to store.",
+              sub: [
+                "Head sampling: decide when the request starts (keep 1%); cheap, but misses most rare errors",
+                "Tail sampling: decide after the trace completes, so you can keep every error and slow request; needs a collector that buffers whole traces",
+              ],
+            },
+            {
+              t: "OpenTelemetry",
+              d: "The vendor-neutral CNCF standard for producing and exporting traces, metrics and logs: APIs and SDKs for instrumentation, plus a Collector that processes and routes telemetry. Instrument once and switch backends without touching application code.",
+            },
+          ],
+        },
+        {
+          title: "Monitoring Strategies",
+          summary:
+            "Service level objectives turn 'is it reliable enough?' into a number that product and engineering agree on. An SLI measures what users experience, an SLO sets the target, and the gap between the target and 100% is an error budget you can spend on releases and experiments.\n\nAlerting on how fast that budget is burning, rather than on every symptom, gives fewer and more meaningful pages.",
+          items: [
+            {
+              t: "SLI, SLO and SLA",
+              d: "Three layers of reliability promise.",
+              sub: [
+                "SLI (service level indicator): a measure of user experience, best written as good events over valid events (the share of requests served successfully in under 300 ms)",
+                "SLO (service level objective): the target for an SLI over a time window (99.9% of requests succeed over 30 days)",
+                "SLA (service level agreement): a contract with customers, with consequences if it is missed; set it looser than the internal SLO",
+              ],
+            },
+            {
+              t: "Error budgets",
+              d: "The unreliability an SLO allows, 1 minus the target. A 99.9% availability SLO over 30 days allows 0.1% of requests to fail, or about 43 minutes of complete outage.",
+            },
+            {
+              t: "Error budget policy",
+              d: "An agreed policy for what happens as the budget runs out, typically freezing feature releases except reliability fixes until the service is back within its SLO. It turns the SLO into a decision tool rather than a report.",
+            },
+            {
+              t: "Burn-rate alerts",
+              d: "Alert on how fast the error budget is being used up, not on every error spike. The SRE Workbook recommends multiwindow, multi-burn-rate alerts, for example paging when 2% of a 30-day budget is spent in one hour (a burn rate of 14.4).",
+            },
+            {
+              t: "Four golden signals",
+              d: "Google SRE's minimal set of signals for any user-facing service.",
+              sub: [
+                "Latency: time to serve a request; track successful and failed requests separately",
+                "Traffic: demand on the system, such as requests per second",
+                "Errors: the rate of failed requests, including wrong answers served with a success code",
+                "Saturation: how full the most constrained resource is (CPU, memory, queue depth, GPU memory)",
+              ],
+            },
+            {
+              t: "RED and USE methods",
+              d: "Two checklists for applying those signals.",
+              sub: [
+                "RED (Tom Wilkie): Rate, Errors and Duration for every service",
+                "USE (Brendan Gregg): Utilization, Saturation and Errors for every resource",
+              ],
+            },
+          ],
+        },
+        {
+          title: "AI-Specific Monitoring",
+          summary:
+            "AI systems can fail silently: the service is up, latency is fine, and the answers are getting worse. Monitoring has to cover model and retrieval quality and the data feeding them, alongside the usual infrastructure signals.\n\nGround truth often arrives late or never in production, so much of AI monitoring relies on proxies: drift in inputs and outputs, sampled human review and automated evaluators.",
+          items: [
+            {
+              t: "Model quality metrics",
+              d: "Accuracy, precision, recall and F1, measured against labelled data. In production, labels often arrive late or not at all, so compute these on delayed or sampled labels and watch proxy signals in the meantime.",
+            },
+            {
+              t: "Drift detection",
+              d: "Notice when production data stops looking like the data the model was built on.",
+              sub: [
+                "Data drift: input distributions shift (new user segments, new document types)",
+                "Concept drift: the relationship between inputs and the right answer changes",
+                "Methods: compare distributions with statistics such as the population stability index or the Kolmogorov-Smirnov test, and watch the distribution of predictions",
+              ],
+            },
+            {
+              t: "Inference metrics",
+              d: "Serving health and cost per request.",
+              sub: [
+                "Latency: p50, p95 and p99; for LLMs, also time to first token and output tokens per second",
+                "Throughput: requests or tokens per second, per replica or per GPU",
+                "Cost: input and output tokens and cost per request, broken down by feature or tenant",
+              ],
+            },
+            {
+              t: "Data quality checks",
+              d: "Validate data at pipeline boundaries, before it reaches training or an index: missing values, schema violations, out-of-range values and outliers, duplicates and freshness.",
+            },
+            {
+              t: "RAG metrics",
+              d: "Measure each stage separately so you can tell which one failed.",
+              sub: [
+                "Retrieval recall@k: did the relevant chunks make it into the top k?",
+                "Re-ranking precision: are the chunks passed to the model actually relevant?",
+                "Faithfulness: is the answer supported by the retrieved context?",
+                "Answer relevance: does it address the question? Often scored by an LLM judge, which should itself be checked against human labels",
+                "Tracing: OpenTelemetry's GenAI semantic conventions (still evolving) define spans and attributes for model calls and token usage",
+              ],
             },
           ],
         },
       ],
       mentalModels: [
-        "Every table, cache key, index, event and log line needs a tenant id. The one that doesn't is where the leak happens.",
+        "Observability over monitoring: understand why something happened, not just that it did.",
+        "Alerts should be actionable: if nobody can act on it, it shouldn't page anyone.",
+        "Dashboards should answer questions: design each one for a specific use case and audience.",
       ],
-      exercises: [...deliverables],
+      exercises: [
+        {
+          title: "Design observability for a RAG system",
+          d: "Cover retrieval, re-ranking and generation end to end.",
+          steps: [
+            "Metrics: retrieval, re-ranking and LLM latency, time to first token, token usage and cost per request",
+            "Logs: query, retrieved and re-ranked chunk ids, prompt and response, with a redaction policy for personal data and a retention period",
+            "Traces: one end-to-end trace across retrieval, re-ranking and generation, with the trace id in every log line",
+            "Alerts: retrieval p95 above 500 ms, error rate above 1% and a token cost spike; express the latency and error alerts as SLO burn rates",
+            "Quality: sample responses for offline faithfulness evaluation and track the score over time",
+          ],
+        },
+        {
+          title: "Define SLOs for three services",
+          d: "An API, an ML model and a data pipeline.",
+          steps: [
+            "Define one or two SLIs per service from the user's point of view (for a pipeline this is usually freshness or completeness, not latency)",
+            "Set an SLO and window for each and compute the error budget",
+            "Write an error budget policy: what happens at 50% and at 100% of the budget spent",
+            "Design burn-rate alerts, and one dashboard per service that answers 'are we within SLO, and if not, why?'",
+          ],
+        },
+      ],
       resources: [
         {
-          kind: "paper",
-          title: "SaaS Tenant Isolation Strategies (AWS whitepaper)",
-          url: "https://docs.aws.amazon.com/whitepapers/latest/saas-tenant-isolation-strategies/saas-tenant-isolation-strategies.html",
+          kind: "book",
+          title: "Site Reliability Engineering (Google)",
+          url: "https://sre.google/sre-book/table-of-contents/",
           free: true,
-          note: "AWS now marks it as historical reference, but the silo, pool and bridge models still apply",
+          note: "Start with chapters 4 (Service Level Objectives) and 6 (Monitoring Distributed Systems)",
+        },
+        {
+          kind: "book",
+          title: "Implementing SLOs (The Site Reliability Workbook)",
+          url: "https://sre.google/workbook/implementing-slos/",
+          free: true,
+          note: "Chapter 2: choosing SLIs and writing an error budget policy",
+        },
+        {
+          kind: "book",
+          title: "Alerting on SLOs (The Site Reliability Workbook)",
+          url: "https://sre.google/workbook/alerting-on-slos/",
+          free: true,
+          note: "Chapter 5: multiwindow, multi-burn-rate alerts",
+        },
+        {
+          kind: "book",
+          title: "Observability Engineering, 2nd Edition (Charity Majors, Liz Fong-Jones, George Miranda)",
+          url: "https://www.oreilly.com/library/view/observability-engineering-2nd/9781098179915/",
+          note: "2026 edition, with a chapter on observability for LLMs; Honeycomb offers a complimentary copy",
         },
         {
           kind: "docs",
-          title: "PostgreSQL: Row Security Policies",
-          url: "https://www.postgresql.org/docs/current/ddl-rowsecurity.html",
+          title: "OpenTelemetry: Observability Primer",
+          url: "https://opentelemetry.io/docs/concepts/observability-primer/",
           free: true,
+          note: "Then read the Signals pages on traces, metrics and logs",
         },
         {
           kind: "docs",
-          title: "Implement multitenancy (Pinecone)",
-          url: "https://docs.pinecone.io/guides/index-data/implement-multitenancy",
-          free: true,
-          note: "Namespace per tenant vs metadata filtering, with the isolation and cost trade-offs",
-        },
-      ],
-    },
-    {
-      id: "7.3",
-      title: "Agentic Travel Planning System",
-      summary:
-        "A set of cooperating agents that plans a trip, researches options, books it and keeps it within budget, with the traveller approving the decisions that matter. It exercises agentic patterns and RAG (Phase 3), integration with external services (Phase 4), and least-privilege design for AI (Phase 6).\n\nThe hard part is that agents take real, costly actions against third-party APIs that fail, time out and change prices. You have to decide what an agent may do alone, how a half-finished booking is undone, and how a plan that runs for days keeps its state consistent across agents.",
-      topics: [
-        {
-          title: "Requirements",
-          summary:
-            "Planning, research, booking and budgeting, with a person in the loop. The requirements that involve money and irreversible actions deserve most of the design effort.",
-          items: [
-            {
-              t: "Multi-agent itinerary planning",
-              d: "Specialised agents cooperate to turn a request ('ten days in Japan in April, mid-range budget') into a day-by-day plan. Justify each agent, since one agent with good tools is often simpler and more reliable.",
-            },
-            {
-              t: "RAG for destination content",
-              d: "Retrieve destination guides, hotel details and activities from curated sources. Prices and availability change by the minute, so they come from live APIs, not the index.",
-            },
-            {
-              t: "Booking integrations",
-              d: "Book flights, hotels and activities through partner APIs. A trip is several bookings that can fail partway, so each needs a compensating action (cancel or refund) for when a later step fails.",
-            },
-            {
-              t: "Human-in-the-loop",
-              d: "The traveller approves expensive, irreversible or ambiguous decisions before the system acts, with enough context to decide quickly.",
-            },
-            {
-              t: "Budget tracking",
-              d: "Track committed and planned spend against the budget, including exchange rates and fees, and optimise the plan within it.",
-            },
-          ],
-        },
-        {
-          title: "Architecture components",
-          summary:
-            "An orchestrator with durable state, retrieval over curated content, narrow tools around external APIs, memory and approval checkpoints. Most failures happen at the tool boundary, so design it like any other integration layer.",
-          items: [
-            {
-              t: "Multi-agent orchestration",
-              d: "Planner, researcher, booker and budget manager roles, coordinated by a supervisor or a defined graph (for example LangGraph) with persisted state, so a plan survives restarts and can wait days for approval.",
-            },
-            {
-              t: "RAG with a vector database",
-              d: "Destination, hotel and activity content indexed with metadata (location, season, price band) for filtered retrieval. Treat third-party content as untrusted: a hotel description can carry an indirect prompt injection.",
-            },
-            {
-              t: "Tool integration",
-              d: "Flight, hotel, weather and payment APIs wrapped as narrow tools with typed inputs, timeouts and retries.",
-              sub: [
-                "Idempotency: every booking call carries an idempotency key, or checks for an existing booking before retrying, so a retry never double-books",
-                "Payments: use the payment provider's tokenization so card data never passes through the model or your logs, which keeps PCI DSS scope small",
-                "Partner limits: each API has its own rate limits and quotas that the orchestrator must respect",
-              ],
-            },
-            {
-              t: "Memory management",
-              d: "Short-term memory for the current planning session and long-term memory of preferences and past trips. Long-term memory holds personal data, so it needs consent, retention limits and a way to delete it.",
-            },
-            {
-              t: "Human-in-the-loop checkpoints",
-              d: "The workflow pauses at defined points, persists its state, presents a proposal and resumes on approve, edit or reject. The checkpoint must show the exact action and cost that will run.",
-            },
-          ],
-        },
-        {
-          title: "Key decisions",
-          summary:
-            "Most of these decisions are about control: how much autonomy each agent gets, and where a person or a hard rule takes over. Frame each one by the cost of a wrong action.",
-          items: [
-            {
-              t: "Agent coordination pattern",
-              d: "A central orchestrator is easier to trace, test and constrain; decentralised agents that hand off to each other are more flexible but harder to debug and can loop. It hinges on how predictable the workflow is: a mostly fixed flow suits a defined graph, open-ended research suits more autonomy.",
-            },
-            {
-              t: "Memory strategy",
-              d: "Shared memory keeps agents consistent but lets one agent's mistake or injected content spread to the rest; per-agent memory contains errors but needs explicit hand-offs. It hinges on how much context agents really need to share and who is allowed to write to shared state.",
-            },
-            {
-              t: "Tool permissioning",
-              d: "Decide what each agent may do alone, for example search and hold freely, book within limits, and pay only with approval. It hinges on reversibility, the money at stake, cancellation terms, and how quickly you can detect a wrong action.",
-            },
-            {
-              t: "Human escalation criteria",
-              d: "Escalate too often and people stop reading the approvals; too rarely and the system spends money it shouldn't. Criteria can combine cost thresholds, irreversibility, low confidence and conflicts with stated preferences, and they hinge on the cost of a wrong action against the cost of an interruption.",
-            },
-          ],
-        },
-      ],
-      mentalModels: [
-        "Give each agent the smallest set of tools that does its job. The model's judgement is not an access control.",
-      ],
-      exercises: [...deliverables],
-      resources: [
-        {
-          kind: "docs",
-          title: "LangGraph: Interrupts",
-          url: "https://docs.langchain.com/oss/python/langgraph/interrupts",
-          free: true,
-          note: "Pausing for human approval, checkpointed state and resuming",
-        },
-        {
-          kind: "article",
-          title: "Building Effective Agents (Anthropic)",
-          url: "https://www.anthropic.com/engineering/building-effective-agents",
-          free: true,
-          note: "Workflows vs agents, and when orchestrator-workers is worth it",
-        },
-        {
-          kind: "docs",
-          title: "OWASP LLM06:2025 Excessive Agency",
-          url: "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/",
-          free: true,
-          note: "Excessive functionality, permissions and autonomy, and how to limit each",
-        },
-      ],
-    },
-    {
-      id: "7.4",
-      title: "Healthcare Patient Record Integration & Risk Prediction",
-      summary:
-        "Bring patient records from several hospital systems into one normalised view, and predict readmission risk for clinicians. It exercises data integration and data mesh (Phase 2), ML system design and RAG (Phase 3), and security, compliance and data residency (Phase 6).\n\nThe hard parts are messy, inconsistent source data and a regulatory bar that applies to every copy of it. A risk model is only useful if clinicians trust it, and trust depends on clear explanations and on knowing how the model performs for patients like theirs.",
-      topics: [
-        {
-          title: "Requirements",
-          summary:
-            "Regulatory safeguards, integration across heterogeneous sources, standard vocabularies, a prediction and explanations for clinicians. Compliance applies to every requirement below, not only the first.",
-          items: [
-            {
-              t: "HIPAA compliance",
-              d: "Protect electronic protected health information (ePHI) with the Security Rule's administrative, physical and technical safeguards, including access control, audit controls and transmission security.",
-              sub: [
-                "Encryption: an 'addressable' specification under the current Security Rule, meaning you implement it or document why an equivalent control is reasonable; a rule proposed in January 2025 would make it required, so design for encryption everywhere",
-                "Business associate agreements: every vendor that handles PHI, including cloud and model API providers, needs a BAA",
-                "Minimum necessary: users and services see only the PHI their task requires (a Privacy Rule standard)",
-                "Audit trails: record who accessed which record and when, and actually review the logs",
-              ],
-            },
-            {
-              t: "EHR integration",
-              d: "Ingest from several hospital systems (Epic, Oracle Health and others) that use different formats: HL7 v2 messages, FHIR APIs, C-CDA documents and flat-file exports.",
-            },
-            {
-              t: "Code normalisation",
-              d: "Map local codes to standard vocabularies so records from different hospitals mean the same thing.",
-              sub: [
-                "ICD-10-CM: diagnoses; the US clinical modification of the WHO's ICD-10, maintained by the CDC's National Center for Health Statistics",
-                "LOINC: lab tests and other clinical observations",
-                "Unmapped codes: route them to a terminology review queue instead of dropping them silently",
-                "Others you will meet: SNOMED CT for clinical terms, RxNorm for medications",
-              ],
-            },
-            {
-              t: "Readmission risk prediction",
-              d: "Predict the risk that a patient returns to hospital soon after discharge (commonly within 30 days) so care teams can intervene. Validate across hospitals and patient subgroups, since a model trained on one population can underperform on another.",
-            },
-            {
-              t: "Clinician-facing explanations",
-              d: "Show the factors behind each score in clinical terms (recent admissions, lab trends, missed follow-ups), not raw feature names, and make clear the score supports a decision rather than making it.",
-            },
-          ],
-        },
-        {
-          title: "Architecture components",
-          summary:
-            "Secure ingestion, a terminology layer, versioned models, retrieval and continuous compliance checks. Count the copies of patient data each component creates (logs, caches, embeddings, prompts, backups), because every one of them is in scope.",
-          items: [
-            {
-              t: "Secure data pipelines",
-              d: "Encrypted transport from each hospital, encrypted storage, and an audit record for every read and transformation of PHI. Keep raw feeds separate from normalised data and restrict who can see each.",
-            },
-            {
-              t: "Data normalisation",
-              d: "A terminology service maps local codes to ICD-10-CM and LOINC, versions its mappings, and records which mapping produced each normalised value.",
-            },
-            {
-              t: "Model registry with versioning",
-              d: "Each model version is stored with its training data snapshot, validation results by hospital and subgroup, and approval record, so any past prediction can be traced to the exact model that made it.",
-            },
-            {
-              t: "RAG over similar patient histories",
-              d: "Retrieve comparable cases to give clinicians context. The retrieved records are PHI about other patients, so decide whether to de-identify them, limit them to the clinician's own organisation, or show only aggregates.",
-            },
-            {
-              t: "Compliance monitoring",
-              d: "Continuously check access logs for unusual patterns (one user opening many records, access with no care relationship), verify data stays in approved regions, and alert on violations.",
-            },
-          ],
-        },
-        {
-          title: "Key decisions",
-          summary:
-            "In healthcare, compliance and trust are design inputs, not reviews at the end. Each decision below changes who holds the data, who is accountable for it, or what a clinician sees.",
-          items: [
-            {
-              t: "Compliance architecture",
-              d: "Options range from one hardened platform with central controls to per-hospital enclaves with their own keys and access policies. It hinges on how much control each hospital demands, who holds the encryption keys, and how audit evidence is produced for each organisation.",
-            },
-            {
-              t: "Data mesh by hospital",
-              d: "Treating each hospital as a domain that publishes normalised data products keeps ownership close to the source and fits separate legal entities; a central integration team gives consistent quality and faster cross-hospital models. It hinges on each hospital's data maturity and on who is accountable for mapping quality.",
-            },
-            {
-              t: "Clinician-friendly explainability",
-              d: "Options include feature attributions such as SHAP translated into clinical language, simpler models that are interpretable by design, and similar-patient examples. It hinges on how much accuracy you would trade for interpretability, how explanations are validated with clinicians, and whether they fit the clinical workflow.",
-            },
-            {
-              t: "Data residency",
-              d: "A requirement to keep patient data in-region usually comes from state law, hospital contracts or non-US regulation rather than from HIPAA itself. Options range from a separate deployment per jurisdiction to a global control plane with regional data planes; it hinges on which obligations apply and whether models may be trained across regions, for example on de-identified data.",
-            },
-          ],
-        },
-      ],
-      mentalModels: [
-        "Every copy of patient data is in scope for compliance, including logs, caches, embeddings and prompts. Count the copies.",
-      ],
-      exercises: [...deliverables],
-      resources: [
-        {
-          kind: "docs",
-          title: "Summary of the HIPAA Security Rule (HHS)",
-          url: "https://www.hhs.gov/hipaa/for-professionals/security/laws-regulations/index.html",
-          free: true,
-        },
-        {
-          kind: "docs",
-          title: "HL7 FHIR Overview",
-          url: "https://hl7.org/fhir/overview.html",
-          free: true,
-        },
-        {
-          kind: "docs",
-          title: "About LOINC",
-          url: "https://loinc.org/about/",
-          free: true,
-        },
-        {
-          kind: "docs",
-          title: "ICD-10-CM (CDC National Center for Health Statistics)",
-          url: "https://www.cdc.gov/nchs/icd/icd-10-cm/index.html",
+          title: "Prometheus: Metric Types",
+          url: "https://prometheus.io/docs/concepts/metric_types/",
           free: true,
         },
       ],

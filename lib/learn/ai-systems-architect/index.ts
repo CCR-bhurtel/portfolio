@@ -6,14 +6,16 @@ import { phase4 } from "./p4";
 import { phase5 } from "./p5";
 import { phase6 } from "./p6";
 import { phase7 } from "./p7";
+import { phase8 } from "./p8";
+import { phase9 } from "./p9";
 
 export const aiSystemsArchitect: Roadmap = {
   slug: "ai-systems-architect",
   title: "From Programmer to AI Systems Architect",
   summary:
-    "A deep, mastery-focused path from writing code to designing AI systems: distributed systems, data architecture, ML, RAG and agentic systems, event-driven services, cloud, security and cost. It ends with four complete capstone designs. The focus is architectural thinking and trade-offs, not implementation.",
-  duration: "6–12 months",
-  phases: [phase1, phase2, phase3, phase4, phase5, phase6, phase7],
+    "A deep path from writing code to designing enterprise AI systems. Distributed-systems foundations first, then the four layers that make enterprise AI work: data made reliable, ML that turns history into predictions, RAG that turns governed knowledge into grounded context, and agents that combine context, reasoning and controlled actions. Then the services, cloud, security and cost around them, and four capstone designs.",
+  duration: "14–16 months",
+  phases: [phase1, phase2, phase3, phase4, phase5, phase6, phase7, phase8, phase9],
   method: [
     {
       title: "Read foundational material",

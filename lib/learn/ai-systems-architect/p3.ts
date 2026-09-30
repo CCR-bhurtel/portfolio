@@ -2,84 +2,530 @@ import type { Phase } from "../model";
 
 export const phase3: Phase = {
   n: 3,
-  title: "AI/ML System Architecture",
-  weeks: "Weeks 17–30",
+  title: "ML Systems",
+  weeks: "Weeks 19–24",
   summary:
-    "This phase moves from general distributed systems to systems built around models: classic ML pipelines (features, training, serving, governance), retrieval-augmented generation, and agents built on LLMs. In each module the model is one component in a larger system with data flows, latency budgets and failure modes.\n\nAn architect is rarely asked to pick the best model. The questions are where the data comes from, how predictions reach users within budget, how quality is measured after launch, and what happens when a model or an agent gets it wrong. This phase builds the vocabulary to answer them.",
+    "RAG retrieves content at query time. Classic ML does something different: it turns historical data into features and learns to predict an outcome, such as which lead will convert or which account will churn. Agents may use both, calling a model's score as one tool and a retrieval index as another.\n\nML systems rarely fail because the algorithm was wrong. They fail on data and operations: a target that doesn't match the decision, a feature that leaks the future, a pipeline that silently goes stale, a model nobody monitors after launch. This phase follows one running case, lead scoring and churn for a B2B SaaS company, from framing to features to deployment to monitoring.",
   modules: [
     {
       id: "3.1",
-      title: "ML System Design Fundamentals",
+      title: "ML Problem Framing",
+      weeks: "Week 19",
+      deliverable:
+        "A one-page framing doc for lead scoring and one for churn: target, unit, horizon, prediction time, decision, error costs, metrics, leakage risks and the non-ML baseline.",
       summary:
-        "How a classic ML system fits together, from raw data to a prediction served in production: features, training pipelines, serving, and the registry that ties versions together.\n\nThe model is usually the smallest part of the system. Most of the risk sits in the data paths around it, so spend your time on where training and serving can disagree, and on how you would notice.",
+        "Framing turns a business question into a prediction the system can actually make: what is predicted, for which unit, at what moment, over what horizon, and which decision changes because of it.\n\nMost failed ML projects were framed wrongly rather than modelled badly: the label doesn't match the decision, the training data used information that won't exist at prediction time, or nobody defined what success means in business terms. The central trade-off is between a target that is easy to label and one that matches what the business actually wants.",
       topics: [
         {
-          title: "Feature Engineering & Feature Stores",
+          title: "From Question to Prediction",
           summary:
-            "Features are the inputs a model sees, and many production ML bugs are really feature bugs. A feature store keeps one definition of each feature and serves it twice: in bulk from an offline store for training, and by key from an online store at prediction time.\n\nThe central trade-off is freshness against cost and complexity: streaming features are fresher, batch features are simpler and cheaper to run.",
+            "A business question (\"which leads should sales prioritise?\") is not yet a prediction. You have to pin down the target, the unit, the horizon, the moment you predict, and the action that follows.\n\nWrite these down before anyone opens a notebook. Every later choice, from features to monitoring, depends on them.",
           items: [
             {
-              t: "Feature types",
-              d: "The kinds of input a model consumes, each with its own storage and encoding needs.",
+              t: "Target, unit and horizon",
+              d: "The target is the outcome you predict, the unit is the entity and moment each prediction is about, and the horizon is how far ahead the outcome is counted.",
               sub: [
-                "Numerical: counts, amounts, ratios; usually need scaling or a log transform",
-                "Categorical: plans, countries, industries; need encoding before most models can use them",
-                "Embeddings: dense vectors produced by another model, for example from text or from a user's history",
-                "Sequences: ordered events such as clicks or page views; often summarised into windowed aggregates",
+                "Target: 'converted' needs a precise event, such as an opportunity created or a closed-won deal; each gives a different model",
+                "Unit: one lead as of one prediction time, not one lead forever; the same lead appears many times in training, once per prediction date",
+                "Horizon: 30 days for lead conversion, perhaps 90 days for churn; longer horizons are more useful but labels take longer to arrive",
               ],
             },
             {
-              t: "Feature transformations",
-              d: "Turning raw values into something a model can learn from. The same transformation code must run in training and in serving, or you have built skew into the system.",
+              t: "Prediction time and decision",
+              d: "Fix when the prediction is made and what happens next. A score that changes no decision is a dashboard, not a product.",
               sub: [
-                "Normalisation and scaling: min-max, z-score or log, so large-valued features don't dominate distance- or gradient-based models",
-                "Encoding: one-hot for low-cardinality categories, target or hashing encoding for high-cardinality ones",
-                "Binning (bucketing): turn a continuous value into ranges, such as company-size bands; robust to outliers, but loses detail",
+                "Prediction time: for example daily at 09:00 UTC, which also defines what data is allowed as input",
+                "Decision: reps see a ranked queue; customer success gets a churn-risk list; an agent drafts an outreach email for approval",
               ],
             },
             {
-              t: "Online vs offline stores",
-              d: "The offline store holds full history for building training sets; the online store holds the latest value per entity for low-latency lookups.",
+              t: "Error costs",
+              d: "False positives and false negatives almost never cost the same, and their costs set the threshold and the metric.",
               sub: [
-                "Online store: key-value lookups in milliseconds; Redis, DynamoDB, Cassandra",
-                "Offline store: large historical scans; Snowflake, BigQuery, Delta Lake",
-                "Materialisation: the job that copies fresh values from offline to online, and a common source of staleness",
+                "Lead scoring: a false positive wastes rep time; a false negative delays follow-up on a high-intent lead",
+                "Churn: a false positive spends a retention offer on a happy customer; a false negative loses the account",
+                "Capacity: if reps can call only 20 leads a day, what matters is the quality of the top 20, not the whole ranking",
               ],
             },
             {
-              t: "Point-in-time correctness",
-              d: "When building a training set, join each label only with feature values that existed at that label's timestamp. Otherwise future information leaks into training, and the model looks better offline than it can ever be in production.",
+              t: "Lead-scoring framing",
+              d: "The running example, written as a framing doc. Note that the success metric is a business outcome measured against the current process, not a model metric.",
+              example: `Business question  Which leads should reps call today?
+Unit               one open lead, as of the prediction time
+Prediction time    daily, 09:00 UTC (batch)
+Target             opportunity created within 30 days of prediction time
+Horizon            30 days, so each label matures 30 days later
+Allowed inputs     only data available before 09:00 UTC that day
+Decision           top 20 leads per rep shown in the CRM; reps may skip
+False positive     rep time spent on a low-intent lead
+False negative     high-intent lead contacted late or never
+Offline metric     precision@20 per rep, PR-AUC, calibration
+Online metric      contact rate, time to first touch
+Business metric    30-day conversion uplift vs the manual queue (holdout)
+Baseline           current rule: demo requests first, then most recent`,
             },
             {
-              t: "Training-serving skew",
-              d: "Any difference between the features a model trained on and the ones it receives at prediction time: different code paths, different freshness, or missing values handled differently. Serving from the same feature definitions used in training removes the most common causes; monitoring catches the rest.",
-            },
-            {
-              t: "Batch vs streaming pipelines",
-              d: "Batch jobs recompute features on a schedule (hourly or daily); streaming jobs update them as events arrive, for example Kafka with Flink or Spark Structured Streaming. Streaming buys freshness at the cost of harder backfills, state management and operations.",
+              t: "Baseline first",
+              d: "Record what the current process or a simple rule achieves before building a model. Without a baseline you cannot tell whether the model adds anything, and a good heuristic is often hard to beat at first.",
             },
           ],
         },
         {
-          title: "Model Training Pipelines",
+          title: "Labels, Time & Leakage",
           summary:
-            "A training pipeline turns data, code and configuration into a model artifact you can reproduce. Reproducibility is the architect's concern: if you can't rebuild last month's model, you can't debug it, audit it or roll back to it with confidence.\n\nThe trade-off is rigour against speed. Versioning everything costs time up front and pays it back at the first incident.",
+            "A label is a business event turned into a column, and time is where framing usually breaks. Labels arrive late, features are only known at certain moments, and data that looks harmless can encode the answer.\n\nLeakage is the most expensive framing error because it hides: the model looks excellent offline and disappoints in production. The defence is to reason about when every value became known.",
           items: [
             {
-              t: "Data versioning",
-              d: "Pin the exact dataset each model was trained on, so a result can be reproduced and a regression traced to a data change.",
+              t: "Label definition",
+              d: "Write the label as a query over source events, with its edge cases decided: reopened deals, merged leads, duplicate contacts, deals created by partners. Two teams with different definitions will get two incompatible models.",
+            },
+            {
+              t: "Label delay",
+              d: "A 30-day conversion label is only known 30 days after the prediction. Rows whose window hasn't closed are not negatives; exclude them from training, or you teach the model that recent leads never convert.",
               sub: [
-                "DVC: Git-style versioning for large files and pipelines, with the data itself kept in object storage",
-                "Pachyderm: versioned data repositories with pipelines that re-run when their input data changes",
-                "Table time travel: Delta Lake and Apache Iceberg snapshots let you read a table as of a past version",
+                "Right-censoring: the outcome is still unknown when you build the dataset, which is common for churn and long sales cycles",
+                "Consequence for monitoring: you can't measure true performance for at least one horizon after launch (see 3.4)",
               ],
             },
             {
-              t: "Experiment tracking",
-              d: "Record parameters, metrics, code version and artifacts for every run, so you can compare runs and know exactly what produced a model. MLflow (open source) and Weights & Biases (hosted) are the common choices.",
+              t: "Feature availability time",
+              d: "For each feature, record when its value becomes known in the system that serves predictions, not just when the underlying event happened. A CRM field that sales-ops backfills weekly is not available on the day the event happened.",
             },
             {
-              t: "Hyperparameter tuning",
+              t: "Leakage",
+              d: "Any input that carries information about the label which won't exist at prediction time.",
+              sub: [
+                "Target leakage: a field set because of the outcome, such as 'opportunity owner' or a stage that only exists after conversion",
+                "Temporal leakage: using the latest value of a feature for historical rows instead of the value as of the prediction time",
+                "Split leakage: the same lead or account in both training and test sets, or a random split where a time-based split was needed",
+                "Preprocessing leakage: scalers, encoders or imputers fitted on the whole dataset before splitting",
+              ],
+            },
+            {
+              t: "Detecting leakage",
+              d: "Suspiciously high offline scores are the first signal. Inspect the top features, ask how each is populated and when, and evaluate on a time-based split that mirrors production (train on the past, test on a later period).",
+            },
+          ],
+        },
+        {
+          title: "Bias in the Training Data",
+          summary:
+            "Historical data records what happened under past decisions, not what would have happened otherwise. A model trained on it inherits the choices, gaps and imbalances of the old process.\n\nThe architect's job is to ask which rows are missing and why, and to design the data collection so the model can learn from outcomes it didn't cause.",
+          items: [
+            {
+              t: "Selection bias",
+              d: "The training data covers only the cases the old process chose. If reps only called leads from large companies, you have almost no evidence about how small-company leads convert when called.",
+            },
+            {
+              t: "Survivorship bias",
+              d: "Records that disappeared are missing from history: deleted leads, merged duplicates, churned accounts purged from the CRM. The survivors look healthier than the population the model will score.",
+            },
+            {
+              t: "Feedback loops",
+              d: "Once deployed, the model decides which leads get attention, and attention drives conversion. Future training data then confirms the model's own choices.",
+              sub: [
+                "Mitigation: keep a small random or holdout slice that is worked without the model, so you keep collecting unbiased outcomes",
+                "Log exposure: record which leads were shown and acted on, not just the score",
+              ],
+            },
+            {
+              t: "Class imbalance",
+              d: "If 2% of leads convert, a model that predicts 'no' for everyone is 98% accurate and useless. Choose metrics and training methods that respect the rare class.",
+              sub: [
+                "Metrics: precision, recall, PR-AUC and precision@k are more informative than accuracy and often more than ROC-AUC when positives are rare",
+                "Training: class weights or resampling can help, but they distort predicted probabilities, so recalibrate afterwards",
+                "Evaluation: never rebalance the test set; it must look like production",
+              ],
+            },
+          ],
+        },
+        {
+          title: "Metrics, Thresholds & Decisions",
+          summary:
+            "Three families of metric answer three different questions: is the model good at ranking (offline), does the system behave well live (online), and did the business outcome improve (business)? They often disagree, and the business metric wins.\n\nA model outputs a score; the decision needs a threshold or a cut-off, and people need to trust the number enough to act on it or overrule it.",
+          items: [
+            {
+              t: "Offline metrics",
+              d: "Measured on held-out historical data before launch: PR-AUC, log loss, precision@k, recall at a fixed capacity. Cheap to compute, but only as good as the labels and the split.",
+            },
+            {
+              t: "Online and business metrics",
+              d: "Online metrics describe live behaviour (contact rate, time to first touch, latency, score coverage). Business metrics are the reason the model exists (conversion uplift, pipeline value, retained revenue), and usually need a controlled comparison to measure.",
+              sub: [
+                "Guardrail metrics: things that must not get worse, such as rep workload or complaints, even if the main metric improves",
+              ],
+            },
+            {
+              t: "Thresholds",
+              d: "Pick the cut-off from error costs and capacity, not the default 0.5. For a ranked queue the 'threshold' is often simply the top k per rep per day.",
+            },
+            {
+              t: "Calibration",
+              d: "A calibrated model's 0.3 means about 30% of such leads convert. Calibration matters whenever a number is shown to people, compared across segments or used in expected-value calculations.",
+              sub: [
+                "Check: a reliability diagram (predicted vs observed rate by bin) and the Brier score",
+                "Fix: Platt scaling or isotonic regression fitted on held-out data",
+                "Ranking vs calibration: a model can rank well and still be badly calibrated; they are separate properties",
+              ],
+            },
+            {
+              t: "Human override",
+              d: "Let reps and managers overrule the score, and log every override with a reason. Overrides are both a safety valve and a valuable signal of where the model is wrong.",
+            },
+          ],
+        },
+        {
+          title: "When Not to Use ML",
+          summary:
+            "ML adds data pipelines, monitoring and retraining to a system forever. It is worth that cost only when the pattern is too complex for rules, there is enough labelled history, and a better prediction actually changes a decision.\n\nGoogle's first rule of ML is not to be afraid to launch without it.",
+          items: [
+            {
+              t: "Rules are enough",
+              d: "If a few clear rules capture most of the value (demo requested, from a target industry), ship the rules, measure them, and use them as the baseline a model must beat.",
+            },
+            {
+              t: "Too few labels",
+              d: "A few hundred historical conversions rarely support a reliable model with many features. Collect labels first, or use a simpler model with strong priors.",
+            },
+            {
+              t: "No decision changes",
+              d: "If sales will call every lead anyway, or capacity isn't the constraint, a better ranking changes nothing.",
+            },
+            {
+              t: "Errors are unacceptable",
+              d: "Where a wrong answer is costly and must be fully explainable (legal eligibility, pricing rules set by contract), a deterministic rule or a human decision is usually the better design.",
+            },
+            {
+              t: "No feedback available",
+              d: "If you can never observe the outcome, you can neither evaluate nor retrain the model. Fix the instrumentation before building the model.",
+            },
+          ],
+        },
+      ],
+      mentalModels: [
+        "Frame the decision first; the model is the last thing you choose.",
+        "Every value has a time at which it became known: never train on a value from after the prediction time.",
+        "A model that beats no baseline has not proved anything.",
+      ],
+      exercises: [
+        {
+          title: "Frame lead scoring and churn",
+          d: "Two framing docs for the B2B SaaS company in the capstone, using the lead-scoring example as a template.",
+          steps: [
+            "Write the business question, target, unit, horizon, prediction time and decision for lead scoring and for churn (for example, cancel or not renew within 90 days, scored weekly per account)",
+            "Write each label as pseudo-SQL over source tables, and list the edge cases you had to decide (merged leads, reopened deals, downgrades)",
+            "State the cost of a false positive and a false negative, and choose an offline, an online and a business metric for each model",
+            "Describe the non-ML baseline and how you would measure the model against it",
+          ],
+        },
+        {
+          title: "Leakage and bias hunt",
+          d: "Review a candidate feature list as if you were the sceptical reviewer.",
+          steps: [
+            "List 20 candidate features for lead scoring from CRM, marketing, product and billing data",
+            "For each, record when its value becomes available and whether it could be set because of the outcome",
+            "Mark which rows would be missing from history and why (selection, survivorship)",
+            "Design a holdout or exploration slice that keeps collecting outcomes the model didn't influence",
+          ],
+        },
+      ],
+      resources: [
+        {
+          kind: "course",
+          title: "Introduction to Machine Learning Problem Framing (Google)",
+          url: "https://developers.google.com/machine-learning/problem-framing",
+          free: true,
+          note: "Short course on turning a problem into an ML task, and on deciding whether ML is needed",
+        },
+        {
+          kind: "article",
+          title: "Rules of Machine Learning (Google)",
+          url: "https://developers.google.com/machine-learning/guides/rules-of-ml",
+          free: true,
+          note: "Martin Zinkevich's practical rules; start with the section before you use ML",
+        },
+        {
+          kind: "book",
+          title: "Designing Machine Learning Systems (Chip Huyen)",
+          url: "https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/",
+          note: "The core text for this phase; chapters 2 and 4 cover framing, labels and class imbalance",
+        },
+        {
+          kind: "docs",
+          title: "Probability calibration (scikit-learn)",
+          url: "https://scikit-learn.org/stable/modules/calibration.html",
+          free: true,
+          note: "Reliability diagrams, Platt scaling and isotonic regression",
+        },
+        {
+          kind: "course",
+          title: "Machine Learning Crash Course: Classification (Google)",
+          url: "https://developers.google.com/machine-learning/crash-course/classification",
+          free: true,
+          note: "Thresholds, the confusion matrix, precision, recall and ROC vs PR curves",
+        },
+      ],
+    },
+    {
+      id: "3.2",
+      title: "Features & Feature Stores",
+      weeks: "Weeks 20–21",
+      deliverable:
+        "A lead-scoring feature spec: every feature with its source, entity, window, availability time, freshness, leakage risk, sensitivity and batch or online path, plus a written feature-store decision.",
+      summary:
+        "Features are the inputs a model sees, and many production ML bugs are really feature bugs. The architecture question is how to compute each feature once, correctly as of any past moment for training, and fresh enough at prediction time for serving.\n\nA feature store is one answer, not the default. The central trade-off is freshness and reuse against cost and operational complexity: many first models run well on a daily warehouse table.",
+      topics: [
+        {
+          title: "Feature Types",
+          summary:
+            "Features come from entities (a lead, a company), from events (visits, emails, product usage) and from other models (embeddings). Each type has its own encoding, storage and freshness needs.\n\nFor enterprise data, behavioural and time-window features usually carry most of the signal, and they are also where the time bugs live.",
+          items: [
+            {
+              t: "Raw, derived and aggregated",
+              d: "Raw features are copied from a source (industry, country). Derived features combine or transform them (seniority from a job title). Aggregated features summarise many events (emails opened in 30 days).",
+            },
+            {
+              t: "Numerical and categorical",
+              d: "The basic types, each with transformations that must run identically in training and serving.",
+              sub: [
+                "Numerical: counts, amounts, ratios; often need log transforms or scaling for linear and neural models (tree models care less)",
+                "Categorical: plans, countries, industries; one-hot for low cardinality, target or hashing encoding for high cardinality",
+                "Unseen values: decide in advance how serving handles a category that didn't exist in training",
+              ],
+            },
+            {
+              t: "Time-window features",
+              d: "Aggregates over a sliding window ending at the prediction time: activity in the last 24 hours, visits in the last 7 days, the 7-day vs 30-day trend. The window must be anchored to the prediction time, not to 'now' when the training set is built.",
+            },
+            {
+              t: "Behavioural features",
+              d: "What an entity did: demo requested, pricing page viewed, trial usage, support articles read, days since last activity. Usually the strongest signal for conversion and churn, and the most sensitive to tracking changes.",
+            },
+            {
+              t: "Embeddings as features",
+              d: "Dense vectors from another model, for example an embedding of a company description or of a lead's recent support tickets. They can add signal from text, but they are hard to explain, and changing the embedding model changes every value, so version them like any other feature.",
+            },
+          ],
+        },
+        {
+          title: "Point-in-Time Correctness",
+          summary:
+            "A training row must see only the feature values that existed at its prediction time. A point-in-time join enforces this; a naive join on the latest values leaks the future into training.\n\nThe same discipline, applied between training and serving, is what prevents training-serving skew: the model must see the same feature, computed the same way, in both places.",
+          items: [
+            {
+              t: "Point-in-time joins",
+              d: "For each label row, take the most recent feature value whose timestamp is at or before the row's prediction time, usually within a maximum age (a TTL). DuckDB and Snowflake support this directly as an ASOF JOIN; Feast does it when you build a historical training set.",
+              example: `labels: one row per lead per prediction date
+lead_id  as_of               converted_30d
+L1       2026-03-01 09:00    1
+L1       2026-03-08 09:00    0
+
+feature: visits_7d for L1
+feature_ts           value
+2026-02-28 23:00     4
+2026-03-01 11:00     9    <- after 03-01 09:00, invisible to row 1
+2026-03-07 23:00     2
+
+point-in-time result
+L1  2026-03-01 09:00  visits_7d=4  converted_30d=1
+L1  2026-03-08 09:00  visits_7d=2  converted_30d=0
+
+naive join on today's value: both rows get today's visits_7d`,
+            },
+            {
+              t: "Availability lag",
+              d: "Join on when the value landed in the system, not only on when the event happened. If yesterday's events arrive in the warehouse at 10:00, a 09:00 prediction cannot use them, and the training set must reflect that lag.",
+            },
+            {
+              t: "Training-serving skew",
+              d: "Any difference between the features a model trained on and the ones it receives at prediction time.",
+              sub: [
+                "Different code: a Python transformation in training, a SQL or Java reimplementation in serving",
+                "Different freshness: training used complete daily data, serving sees a partial day",
+                "Different defaults: missing values filled with 0 in one path and the mean in the other",
+              ],
+            },
+            {
+              t: "Offline/online parity",
+              d: "Compute each feature from one definition and serve it from both the offline store (history for training) and the online path (latest values for scoring). Log the features actually used at serving time, so you can compare them with offline values for the same entity and moment.",
+            },
+          ],
+        },
+        {
+          title: "Feature Pipelines & Operations",
+          summary:
+            "Features are data products with owners, schedules and failure modes. They need to be fresh enough for the decision, traceable to their sources, reproducible when logic changes, and recomputable for history.\n\nBatch computation is simpler and cheaper; streaming buys freshness at the cost of state, backfills and on-call load.",
+          items: [
+            {
+              t: "Batch vs streaming",
+              d: "Batch jobs recompute features on a schedule (hourly or daily) in the warehouse or Spark. Streaming jobs update them as events arrive (Kafka with Flink or Spark Structured Streaming). Choose streaming only when a decision needs minute-level freshness.",
+            },
+            {
+              t: "Freshness",
+              d: "The age of a feature value when it is used. Set a freshness SLA per feature from the decision it serves, and alert when a pipeline misses it, because a stale feature fails silently: the model still returns a score.",
+            },
+            {
+              t: "Materialisation",
+              d: "The job that computes feature values and writes the latest ones into the online store (or the scoring table). A failed or late materialisation is one of the most common causes of stale predictions.",
+            },
+            {
+              t: "Backfills",
+              d: "Recomputing a feature for past dates, after a new feature is added or a bug is fixed. Backfills must use the same point-in-time logic as the live pipeline, and streaming features are notoriously hard to backfill consistently.",
+            },
+            {
+              t: "Lineage and versioning",
+              d: "Record which sources and code produced each feature, and version the definition. A changed definition is a new feature version, and a model must be retrained or explicitly checked before it consumes it.",
+              sub: [
+                "Undeclared consumers: models or dashboards that read a feature nobody knows they depend on; one of the debt patterns in 'Hidden Technical Debt in ML Systems'",
+                "Upstream changes: a renamed CRM field or a new tracking script can silently change a feature; data contracts from Phase 2 are the guard",
+              ],
+            },
+          ],
+        },
+        {
+          title: "The Feature-Store Decision",
+          summary:
+            "A feature store bundles a registry of feature definitions, an offline store for training sets, an online store for low-latency serving, and the materialisation between them. It solves real problems, but only some teams have them.\n\nDecide from the requirements, not from the architecture diagrams of large tech companies. For a first model scored in a daily batch, a curated warehouse table plus a model registry is often enough.",
+          items: [
+            {
+              t: "What a feature store does",
+              d: "Keeps one definition of each feature, serves it in bulk for training and by key for online scoring, and handles point-in-time retrieval.",
+              sub: [
+                "Offline store: large historical scans; typically a warehouse or lakehouse (BigQuery, Snowflake, Delta Lake)",
+                "Online store: key-value lookups in milliseconds; Redis, DynamoDB, Cassandra",
+                "Registry: feature names, owners, entities and versions, which makes features discoverable",
+              ],
+            },
+            {
+              t: "When it is warranted",
+              d: "Several of these conditions hold at once.",
+              sub: [
+                "Many models share the same features, so a single definition saves duplicated work and inconsistency",
+                "Models need both offline training sets and low-latency online inference",
+                "Point-in-time correctness is critical and hard to get right by hand",
+                "Features are streaming or updated frequently",
+                "Many teams need to discover, reuse and govern features",
+              ],
+            },
+            {
+              t: "When a table is enough",
+              d: "One or two models, scored in a daily batch, owned by one team: a dbt-built feature table keyed by entity and date, a point-in-time training query, and a model registry. Add a feature store when a second team or an online use case appears.",
+            },
+            {
+              t: "Tool landscape",
+              d: "Feast is the main open-source option; it focuses on the registry, point-in-time retrieval and serving, with transformations usually computed upstream. Managed options include Databricks, Vertex AI and SageMaker feature stores, and Tecton.",
+            },
+          ],
+        },
+      ],
+      mentalModels: [
+        "A feature is a value at a time, not just a value.",
+        "Compute once, serve twice: training and serving must share one definition.",
+        "Adopt a feature store when the reuse and online-serving problems exist, not before.",
+      ],
+      exercises: [
+        {
+          title: "Lead-scoring feature spec",
+          d: "Specify the features for the lead-scoring model (entity: lead) as a table, one row per feature.",
+          steps: [
+            "Static features: industry, company size, country, seniority; record the source and system of record for each",
+            "Behavioural: website visits over 7 days, demo requested, emails opened over 30 days, support articles viewed, trial usage over 7 days",
+            "Sales-process: days since last activity, number of calls, pipeline stage, previous deal outcomes for the company; mark any that could leak the label",
+            "Time-sensitive: activity count over 24 hours and over 7 days, and the 7-day vs 30-day trend",
+            "For every feature answer: when is it available, could it leak, is batch scoring enough, is it sensitive or potentially discriminatory, how would you explain it to a rep, and what change in it would trigger retraining",
+          ],
+        },
+        {
+          title: "Build a point-in-time training set",
+          d: "Prove to yourself that naive joins leak.",
+          steps: [
+            "Generate a small synthetic events table and a labels table with one row per lead per prediction date",
+            "Build the training set twice: once with a join on the latest feature values, once with an ASOF join (DuckDB) or Feast's historical retrieval",
+            "Train the same model on both and compare offline scores on a later time period",
+            "Write down which features differed and why",
+          ],
+        },
+        {
+          title: "Write the feature-store decision",
+          d: "A one-page decision record for the capstone company.",
+          steps: [
+            "List the models planned for the next year (lead scoring, churn, perhaps expansion) and which features they share",
+            "Decide which need online scoring and which are fine in a daily batch",
+            "Choose: warehouse table plus registry, Feast, or a managed store, and state what would make you change the decision",
+          ],
+        },
+      ],
+      resources: [
+        {
+          kind: "docs",
+          title: "Point-in-time joins (Feast)",
+          url: "https://docs.feast.dev/getting-started/concepts/point-in-time-joins",
+          free: true,
+          note: "A short, clear explanation with diagrams of how feature values are joined to label timestamps",
+        },
+        {
+          kind: "docs",
+          title: "Feast documentation",
+          url: "https://docs.feast.dev/",
+          free: true,
+          note: "Read the overview and architecture pages for the offline store, online store, registry and materialisation",
+        },
+        {
+          kind: "article",
+          title: "Real-time machine learning: challenges and solutions (Chip Huyen)",
+          url: "https://huyenchip.com/2022/01/02/real-time-machine-learning-challenges-and-solutions.html",
+          free: true,
+          note: "Batch vs online features and when streaming is worth it",
+        },
+        {
+          kind: "paper",
+          title: "Hidden Technical Debt in Machine Learning Systems (Sculley et al., NeurIPS 2015)",
+          url: "https://papers.nips.cc/paper_files/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html",
+          free: true,
+          note: "Data dependencies, undeclared consumers, pipeline jungles and feedback loops",
+        },
+        {
+          kind: "article",
+          title: "Meet Michelangelo: Uber's Machine Learning Platform",
+          url: "https://www.uber.com/blog/michelangelo-machine-learning-platform/",
+          free: true,
+          note: "The 2017 post that popularised the shared feature store; read it as history and as a scale reference",
+        },
+      ],
+    },
+    {
+      id: "3.3",
+      title: "Training, Deployment & Serving",
+      weeks: "Weeks 22–23",
+      deliverable:
+        "A training and deployment design for lead scoring: dataset versioning, experiment tracking, registry and approval gates, a daily batch serving path, a rollout plan and a rollback procedure.",
+      summary:
+        "This module covers the path from a dataset to a model that is live and safe to replace: reproducible training, a registry that records what each version is, a serving pattern that fits the decision, and a rollout that limits the damage when a new model is worse.\n\nThe central trade-off is rigour against speed. Versioning, gates and staged rollouts cost time up front and pay it back at the first incident, when someone asks which model made a decision and whether you can go back.",
+      topics: [
+        {
+          title: "Reproducible Training",
+          summary:
+            "A training pipeline turns data, code and configuration into a model artefact. If you can't rebuild last month's model, you can't debug it, audit it or roll back to it with confidence.\n\nPin the data, the code, the parameters and the environment for every run, and validate the dataset before you train on it.",
+          items: [
+            {
+              t: "Data and dataset versioning",
+              d: "Pin the exact dataset each model was trained on, so a result can be reproduced and a regression traced to a data change.",
+              sub: [
+                "Table time travel: Delta Lake and Apache Iceberg snapshots let you read a table as of a past version",
+                "DVC: Git-style versioning for large files and pipelines, with the data itself kept in object storage",
+                "Snapshot the training set: store the point-in-time query, its parameters and a hash of the result",
+              ],
+            },
+            {
+              t: "Dataset validation",
+              d: "Check the training set before training: row counts, label rate, null rates, value ranges and schema against the previous run. A pipeline that trains on a broken dataset and passes evaluation is worse than one that stops.",
+            },
+            {
+              t: "Experiment tracking",
+              d: "Record parameters, metrics, code version, dataset version and artefacts for every run, so you can compare runs and know exactly what produced a model. MLflow (open source) and Weights & Biases (hosted) are the common choices.",
+            },
+            {
+              t: "Hyperparameter search",
               d: "Searching for the training settings (learning rate, tree depth, regularisation) that give the best validation score.",
               sub: [
                 "Grid search: try every combination; exhaustive, but cost grows exponentially with the number of parameters",
@@ -90,54 +536,89 @@ export const phase3: Phase = {
             },
             {
               t: "Distributed training",
-              d: "Spreading training across devices when the data or the model outgrows one. Most tabular models never need it; large neural networks do.",
+              d: "Spreading training across devices when the data or the model outgrows one. Most tabular models, lead scoring included, never need it; large neural networks do.",
               sub: [
                 "Data parallelism: each device holds a full copy of the model and trains on a different slice of each batch; gradients are averaged every step",
-                "Model parallelism: split the model itself across devices, by layers (pipeline parallelism) or within layers (tensor parallelism), when it doesn't fit in one device's memory",
+                "Model parallelism: split the model itself across devices, by layers (pipeline parallelism) or within layers (tensor parallelism)",
                 "Sharded data parallelism (ZeRO, PyTorch FSDP): shard parameters, gradients and optimiser state across data-parallel workers to cut memory per device",
               ],
             },
           ],
         },
         {
-          title: "Model Serving & Inference",
+          title: "Registry & Approval Gates",
           summary:
-            "Serving is how predictions reach the product. Choose the pattern from when the prediction is needed, not from the model: if the answer can be computed before anyone asks, batch is cheaper and simpler than a live API.\n\nDeployment strategies then control the risk of replacing a model, and inference optimisations trade a little accuracy or latency for large gains in cost and throughput.",
+            "The registry is the system of record for models: which versions exist, what each was trained on, and which one is live. Without it, \"which model made this decision?\" has no reliable answer.\n\nApproval gates add the checks and sign-offs that customer-facing decisions need, and make promotion and rollback a registry change rather than a code deploy.",
+          items: [
+            {
+              t: "Model versioning",
+              d: "Every trained artefact gets an immutable version. Applications load a named pointer, such as an alias 'champion', so promoting or rolling back means moving the pointer. MLflow now recommends aliases and tags over its older fixed stages.",
+            },
+            {
+              t: "Metadata and lineage",
+              d: "Store with each version its dataset version, feature definitions and versions, code commit, hyperparameters, evaluation results, owner and approver. This lineage is what makes audits, debugging and reproduction possible.",
+            },
+            {
+              t: "Approval gates",
+              d: "Promotion checks between environments: automated gates first, then a human sign-off where the stakes justify it.",
+              sub: [
+                "Automated: beats the champion on the agreed offline metric on a recent time period, calibration within tolerance, no segment worse by more than an agreed margin",
+                "Operational: scores the full batch within the time window, feature schema matches, latency and memory within budget",
+                "Human: a model card reviewed by the owner and, for sensitive uses, by risk or legal",
+              ],
+            },
+            {
+              t: "The lifecycle",
+              d: "The end-to-end flow the next topics and module 3.4 fill in.",
+              example: `training data (point-in-time query, versioned)
+  -> dataset validation        stop on schema, volume or label-rate anomalies
+  -> training + tracking       params, metrics, data and code versions
+  -> evaluation + bias checks  vs champion, by segment, calibration
+  -> registry                  immutable version + lineage
+  -> approval gate             automated checks, then human sign-off
+  -> deployment                shadow -> canary or A/B -> champion
+  -> monitoring                latency, errors, drift, outcome quality
+  -> retrain, or roll back     move the alias to the previous version`,
+            },
+          ],
+        },
+        {
+          title: "Serving & Inference",
+          summary:
+            "Choose the serving pattern from when the prediction is needed, not from the model. If the answer can be computed before anyone asks, batch is cheaper, simpler and easier to monitor than a live API.\n\nInference optimisation then trades a little accuracy or latency for large gains in cost and throughput, which matters most for large neural models and LLMs.",
           items: [
             {
               t: "Serving patterns",
               d: "When predictions are computed, relative to when they are needed.",
               sub: [
-                "Real-time: a synchronous API call per request; freshest inputs, strictest latency and availability requirements",
                 "Batch: pre-compute predictions on a schedule and store them for lookup; cheap and simple, but stale, and wasted on entities nobody looks at",
-                "Streaming: consume events from a stream and emit predictions continuously; suits fraud detection or alerting, where reaction time matters",
+                "Real-time: a synchronous API call per request; freshest inputs, strictest latency and availability requirements",
+                "Streaming: consume events and emit predictions continuously; suits fraud detection or alerting, where reaction time matters",
               ],
             },
             {
-              t: "Deployment strategies",
-              d: "Ways to replace a model in production without betting everything on offline metrics.",
+              t: "When daily batch is enough",
+              d: "When the decision happens on a daily rhythm and the inputs don't change meaningfully within the day. Lead scoring for a morning call queue and weekly churn lists both fit; scores are written back to the CRM or a table that tools and agents read.",
               sub: [
-                "Shadow mode: the new model scores live traffic alongside the old one, but only the old model's output is used; catches errors and latency problems with no user impact",
-                "Canary: send a small, growing share of traffic to the new model and watch errors and metrics before full rollout",
-                "A/B test: split traffic between models long enough to measure a business metric with statistical confidence",
+                "Hybrid: batch scores for everyone, plus an event-triggered rescore for a few high-signal events such as a demo request",
+                "Fallback: if today's batch fails, serve yesterday's scores with a staleness flag rather than none",
               ],
             },
             {
               t: "Request batching",
-              d: "Grouping requests to use the hardware efficiently, trading a little latency for much higher throughput.",
+              d: "For real-time serving, group requests to use the hardware efficiently, trading a little latency for much higher throughput.",
               sub: [
-                "Static batching: a fixed batch size; simple, but requests wait for the batch to fill",
                 "Dynamic batching: the server groups requests that arrive within a short time window (NVIDIA Triton supports this)",
                 "Continuous batching: for LLM generation; new sequences join and finished ones leave the batch at every decoding step (vLLM, SGLang)",
               ],
             },
             {
-              t: "Quantisation",
-              d: "Store weights, and sometimes activations, at lower precision to cut memory and speed up inference. FP32 to FP16 or BF16 is usually close to lossless; INT8 and below need calibration and an accuracy check on your own evaluation set.",
-            },
-            {
-              t: "Distillation",
-              d: "Train a smaller student model to imitate a larger teacher's outputs. You pay a training cost once to get a model that is cheaper and faster to serve, usually with some loss in quality.",
+              t: "Quantisation and distillation",
+              d: "Two ways to make a model cheaper to serve.",
+              sub: [
+                "Quantisation: store weights, and sometimes activations, at lower precision; FP32 to FP16 or BF16 is usually close to lossless, while INT8 and below need calibration and an accuracy check on your own evaluation set",
+                "Distillation: train a smaller student model to imitate a larger teacher's outputs; a one-off training cost for a cheaper, faster model, usually with some loss in quality",
+              ],
             },
             {
               t: "Prediction caching",
@@ -146,577 +627,389 @@ export const phase3: Phase = {
           ],
         },
         {
-          title: "Model Registry & Governance",
+          title: "Rollout & Rollback",
           summary:
-            "The registry is the system of record for models: which versions exist, what each was trained on, and which one is live. Without it, \"which model made this decision?\" has no reliable answer.\n\nGovernance adds the approval steps and audit trail that regulated or customer-facing decisions need, and makes rollback a routine operation rather than a scramble.",
+            "Offline metrics are a prediction of live performance, not proof. Staged rollouts expose a new model to real traffic in steps, so a bad model is caught while its blast radius is small.\n\nRollback is only fast if it was designed in: the previous model must still be deployable and its features must still exist.",
           items: [
             {
-              t: "Model versioning",
-              d: "Every trained artifact gets an immutable version. Applications load a named pointer (an alias such as 'champion', or a stage), so promoting or rolling back is a registry change, not a code deploy. Some teams add semantic versioning to signal breaking changes to inputs or outputs.",
+              t: "Shadow mode",
+              d: "The new model scores live traffic alongside the old one, but only the old model's output is used. It catches errors, latency problems and score-distribution surprises with no user impact; it cannot measure the effect on outcomes.",
             },
             {
-              t: "Metadata and lineage",
-              d: "Store with each version its training data version, code commit, hyperparameters, evaluation metrics and owner. This lineage is what makes audits, debugging and reproduction possible.",
+              t: "Canary",
+              d: "Send a small, growing share of traffic or users to the new model, and watch errors and key metrics before full rollout. For batch scoring, the equivalent is giving the new scores to a subset of reps or territories.",
             },
             {
-              t: "Approval workflows",
-              d: "Promotion gates between environments, such as staging to production: automated checks (metric thresholds, bias and load tests), then a human sign-off where the stakes justify it.",
+              t: "A/B test",
+              d: "Randomly split users (for lead scoring, usually reps or teams rather than leads) between models long enough to measure a business metric with statistical confidence. Decide the metric, sample size and duration before starting.",
             },
             {
-              t: "Rollback strategies",
-              d: "Keep the previous version deployable and its features still available, so rollback means repointing an alias or shifting traffic back. Rollback fails when the old model depends on features or schemas that have since changed.",
+              t: "Champion-challenger",
+              d: "The live champion keeps serving while one or more challengers are evaluated on the same traffic or the same recent data. A challenger replaces the champion only when it wins on the agreed metrics.",
+            },
+            {
+              t: "Rollback",
+              d: "Keep the previous version deployable and its features still computed, so rollback means moving an alias or shifting traffic back. It fails when the old model depends on features or schemas that have since changed, so test it before you need it.",
+            },
+          ],
+        },
+        {
+          title: "Explaining Scores",
+          summary:
+            "A rep won't act on a number they don't understand, and a manager can't challenge one. Explanations turn a score into reasons someone can check.\n\nThey explain the model's behaviour, not the causes of conversion, and presenting them as causal is the common mistake.",
+          items: [
+            {
+              t: "SHAP values",
+              d: "SHAP assigns each feature a contribution to one prediction, based on Shapley values from game theory. The contributions add up to the difference between this prediction and the model's average output.",
+              sub: [
+                "TreeSHAP: fast, exact computation for tree ensembles such as XGBoost and LightGBM, which suits tabular lead scoring",
+                "Output scale: for boosted-tree classifiers, contributions are often in log-odds, not probability; convert or label them carefully",
+              ],
+            },
+            {
+              t: "Reason codes",
+              d: "Show the top two or three contributions in plain language next to the score: 'requested a demo 2 days ago', 'company in a target segment', 'no activity for 21 days'. Precompute them in the batch job alongside the score.",
+            },
+            {
+              t: "Limits of explanations",
+              d: "Attributions describe how the model uses features, not why customers convert. Correlated features split credit between them, and an explanation can look reasonable while the model relies on a leaked or proxy feature.",
+            },
+            {
+              t: "Global explanations",
+              d: "Aggregate attributions across many predictions to see which features drive the model overall. Review them at every approval gate: a surprising top feature is often a leakage or data bug.",
             },
           ],
         },
       ],
       mentalModels: [
-        "Some training-serving skew is inevitable: monitor for it constantly.",
-        "Models decay as the world drifts: plan for monitoring, retraining and replacement from day one.",
-        "Business metrics beat ML metrics: optimise for revenue and retention, not just accuracy.",
+        "If you can't rebuild it, you can't debug it, audit it or roll back to it.",
+        "Pick the serving pattern from when the decision happens; batch is the default until it isn't.",
+        "Every deployment needs a tested way back.",
       ],
       exercises: [
         {
-          title: "Design a lead scoring system for a CRM",
-          d: "An architecture doc for scoring how likely each lead is to convert.",
+          title: "Track and register a lead-scoring model",
+          d: "A small end-to-end run with MLflow on synthetic or public data.",
           steps: [
-            "List candidate features from contact demographics, engagement history, company info and deal attributes; mark each as batch or streaming, and note where point-in-time joins matter",
-            "Lay out the architecture: feature store (Feast) → training (XGBoost) → model server (BentoML, NVIDIA Triton or a FastAPI service) → A/B test",
-            "Decide whether scores must update in real time on each new activity or can be batch-computed nightly, and justify it",
-            "Write the monitoring plan: feature drift, score distribution, and conversion rate by score band",
-            "Set a retraining cadence and the triggers that would force an early retrain",
+            "Build a versioned training set with a point-in-time query and log its version and hash",
+            "Train two or three candidate models (a logistic regression baseline and a gradient-boosted model), tracking parameters and metrics",
+            "Register the best model, set it as the 'champion' alias, and record its dataset version and feature list",
+            "Compute SHAP values and generate the top three reason codes for ten leads",
+            "Promote a retrained challenger, then roll back by moving the alias, and time how long rollback takes",
           ],
         },
         {
-          title: "Model failure post-mortem",
-          d: "Learn how ML systems fail in practice.",
+          title: "Design the rollout",
+          d: "A rollout plan for replacing the rule-based queue with the model.",
           steps: [
-            "Find three real post-mortems or incident write-ups of ML failures, such as model drift or a broken data pipeline",
-            "For each, write up the root cause, time to detection, how the team recovered, and what would have prevented it",
-            "Note which failures ordinary service monitoring would have missed, and what ML-specific monitoring would have caught them",
+            "Run the model in shadow for two weeks: what do you compare, and what would stop the rollout?",
+            "Choose the randomisation unit for the A/B test (rep, team or territory) and explain why not individual leads",
+            "Estimate how long the test must run given the 30-day label horizon",
+            "Write the rollback runbook: trigger, who decides, the steps, and how you confirm it worked",
           ],
         },
       ],
       resources: [
+        {
+          kind: "docs",
+          title: "MLflow Model Registry",
+          url: "https://mlflow.org/docs/latest/ml/model-registry/",
+          free: true,
+          note: "Versions, aliases, tags and lineage; read the note on why stages were replaced by aliases",
+        },
+        {
+          kind: "docs",
+          title: "MLflow Tracking",
+          url: "https://mlflow.org/docs/latest/ml/tracking/",
+          free: true,
+          note: "Runs, parameters, metrics and artefacts",
+        },
+        {
+          kind: "article",
+          title: "MLOps: Continuous delivery and automation pipelines in machine learning (Google Cloud)",
+          url: "https://cloud.google.com/architecture/mlops-continuous-delivery-and-automation-pipelines-in-machine-learning",
+          free: true,
+          note: "The MLOps maturity levels, from manual training to automated pipelines",
+        },
+        {
+          kind: "paper",
+          title: "The ML Test Score: A Rubric for ML Production Readiness (Breck et al., 2017)",
+          url: "https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/",
+          free: true,
+          note: "A checklist of tests for data, models, infrastructure and monitoring; use it at approval gates",
+        },
+        {
+          kind: "book",
+          title: "Interpretable Machine Learning: SHAP (Christoph Molnar)",
+          url: "https://christophm.github.io/interpretable-ml-book/shap.html",
+          free: true,
+          note: "How SHAP works, what it can and can't tell you",
+        },
         {
           kind: "book",
           title: "Designing Machine Learning Systems (Chip Huyen)",
           url: "https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/",
-          note: "The core text for this module",
-        },
-        {
-          kind: "course",
-          title: "Architecting and Integrating Scalable AI Systems (Coursera)",
-          url: "https://www.coursera.org/learn/architecting-and-integrating-scalable-ai-systems",
-          note: "Requirements, system modelling, cloud deployment and integration",
-        },
-        {
-          kind: "course",
-          title: "ML System Design course (Exponent)",
-          url: "https://www.tryexponent.com/courses/ml-system-design",
-          note: "Interview-style framework and worked designs; paid membership. Exponent now trades as Aced",
-        },
-        {
-          kind: "article",
-          title: "Rules of Machine Learning (Google)",
-          url: "https://developers.google.com/machine-learning/guides/rules-of-ml",
-          free: true,
-          note: "Martin Zinkevich's practical rules, including a section on training-serving skew",
-        },
-        {
-          kind: "paper",
-          title: "Hidden Technical Debt in Machine Learning Systems (Sculley et al., NeurIPS 2015)",
-          url: "https://papers.nips.cc/paper_files/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html",
-          free: true,
-        },
-        {
-          kind: "docs",
-          title: "Feast documentation",
-          url: "https://docs.feast.dev/",
-          free: true,
-          note: "The feature store in the lead-scoring exercise; read the point-in-time join docs",
+          note: "Chapters 6 and 7: model development, offline evaluation and deployment",
         },
       ],
     },
     {
-      id: "3.2",
-      title: "RAG Architecture Deep Dive",
+      id: "3.4",
+      title: "Monitoring, Drift & Retraining",
+      weeks: "Week 24",
+      deliverable:
+        "A production ML architecture for lead scoring and churn: the full lifecycle, a monitoring plan with owners and actions, a retraining policy and a rollback runbook.",
       summary:
-        "Retrieval-augmented generation (RAG) answers questions from your own documents by retrieving relevant passages and putting them in the model's prompt. The architecture is a pipeline: parse and chunk documents, embed and index them, retrieve and re-rank candidates, then assemble the context.\n\nMost RAG quality problems are retrieval problems, not model problems. Each stage trades latency and cost for recall or precision, and the only reliable way to tune them is against an evaluation set built from real queries.",
+        "A deployed model starts decaying on day one, because the world it learned from keeps changing. Ordinary service monitoring (latency, errors) will not notice: a model with stale features or a shifted population still returns confident scores.\n\nML monitoring watches the inputs, the outputs and, once labels arrive, the outcomes. The central trade-off is sensitivity against noise: alert on every statistical wobble and people stop reading the alerts; alert too little and the model rots quietly.",
       topics: [
         {
-          title: "Chunking Strategies",
+          title: "Prediction Logging & Labels",
           summary:
-            "Chunking decides the unit of retrieval. Chunks that are too small lose the context needed to answer; chunks that are too large dilute the embedding and waste prompt tokens.\n\nChunking is fixed at ingest time, so changing it later means re-processing and re-embedding the corpus. Choose it per document type rather than one size for everything.",
+            "You can only monitor and retrain what you logged. Every prediction should be stored with its inputs, model version and time, so it can later be joined with the outcome.\n\nFor lead scoring and churn, outcomes arrive weeks or months later, and some never arrive, so the design has to cope with delayed and missing labels.",
           items: [
             {
-              t: "Fixed-size chunking",
-              d: "Split every N characters or tokens, usually with some overlap between chunks. Simple and predictable, but blind to meaning.",
-              sub: [
-                "Character splitter: fastest, but can cut a sentence or a table in half",
-                "Token splitter: sizes chunks in the embedding model's tokens so they fit its input limit exactly; slightly slower because the text must be tokenised",
-              ],
+              t: "Prediction log",
+              d: "One immutable record per prediction, joinable to the outcome later.",
+              example: `{
+  "prediction_id": "pred_2026-03-01_L1",
+  "entity": {"type": "lead", "id": "L1"},
+  "as_of": "2026-03-01T09:00:00Z",
+  "model": "lead_score", "version": "14", "alias": "champion",
+  "features": {"visits_7d": 4, "demo_requested": true, "...": "..."},
+  "feature_snapshot": "features_2026-03-01",
+  "score": 0.31, "rank_for_rep": 3,
+  "reasons": ["demo requested 2 days ago", "target segment"],
+  "shown": true, "action": "called", "override": null
+}`,
             },
             {
-              t: "Semantic chunking",
-              d: "Split where the meaning changes, aiming for one idea per chunk.",
-              sub: [
-                "Boundary-aware (recursive) splitting: split on paragraphs first, then sentences, only as far as needed to fit the size limit",
-                "Embedding-based splitting: embed consecutive sentences and start a new chunk where their similarity drops; better boundaries, higher ingest cost",
-              ],
+              t: "Delayed labels",
+              d: "A 30-day conversion label arrives 30 days after the prediction; a 90-day churn label, 90 days after. Until then, true performance is unknown, so monitor leading signals and measure performance on each cohort as its labels mature.",
             },
             {
-              t: "Hierarchical chunking",
-              d: "For nested documents (headings, then paragraphs, then sentences), store parent-child links between chunks. Retrieve the small, precise child, then pass its larger parent to the model for context; the cost is a bigger index.",
+              t: "Missing and biased labels",
+              d: "Outcomes are only observed for some predictions: leads that were never called may never convert, whatever their true intent. Labels collected under the model's influence are biased, which is why a holdout slice matters.",
             },
             {
-              t: "Structure-aware chunking",
-              d: "Use the document's own structure: split on headings, tables, code blocks and list boundaries. Never split mid-table or mid-code-block, and carry the section heading into each chunk so it keeps its context.",
+              t: "Performance without labels",
+              d: "Some tools estimate performance before labels arrive. NannyML's confidence-based performance estimation (CBPE) uses the model's own probabilities, so it only works if the model is well calibrated and the relationship between features and outcome hasn't changed.",
             },
           ],
         },
         {
-          title: "Embedding & Vector Search",
+          title: "Drift Types & Detection",
           summary:
-            "Embeddings turn text into vectors so that similar meanings land close together, and a vector index finds the nearest vectors without comparing against every one. Approximate nearest-neighbour (ANN) indexes give up a little recall for large gains in speed.\n\nThe index type and its parameters set the recall, latency and memory cost of every query, so tune them against your own queries rather than trusting defaults.",
+            "Drift means the data or the relationship the model learned has changed. Different kinds of drift need different detectors, and only some of them hurt performance.\n\nDrift alerts are a prompt to investigate, not an automatic verdict. The question is always whether the change affects the decision.",
           items: [
             {
-              t: "Dense embeddings",
-              d: "A neural model maps text to a fixed-length vector, and similar meaning gives nearby vectors. Strong on paraphrase and intent, weak on exact identifiers, codes and rare terms.",
+              t: "Data (covariate) drift",
+              d: "The distribution of inputs P(X) changes while the input-to-outcome relationship stays the same, for example after marketing starts targeting a new region. Detect it by comparing recent feature distributions with the training reference.",
             },
             {
-              t: "Sparse retrieval",
-              d: "Vectors with one dimension per vocabulary term, most of them zero. BM25 is the classic lexical scoring function; learned sparse models such as SPLADE add term expansion. Strong on exact matches, blind to synonyms, which is why it is often combined with dense search (hybrid retrieval).",
+              t: "Feature drift from pipelines",
+              d: "A feature changes because the pipeline broke, not because the world changed: a renamed source field, a new tracking script, a unit change, a join producing nulls. Often sudden, and the most common drift in practice; detect it with data quality checks as well as statistics.",
             },
             {
-              t: "HNSW index",
-              d: "Hierarchical navigable small world: a layered graph of vectors, searched greedily from coarse layers down to fine ones. High recall at low latency, but memory-hungry, because the full vectors and the graph links normally sit in RAM.",
+              t: "Concept drift",
+              d: "The relationship P(Y|X) changes: the same behaviour no longer means the same intent, for example after a pricing change or a new competitor. Input monitoring cannot see it; you need labels or strong proxies.",
             },
             {
-              t: "IVF and PQ",
-              d: "Index families that trade some recall for lower memory and build cost.",
+              t: "Prediction drift",
+              d: "The distribution of scores changes, such as far more leads in the top band. Cheap to monitor with no labels, and a good early warning that something upstream changed.",
+            },
+            {
+              t: "Performance drift",
+              d: "The model's measured quality (precision@k, calibration, business uplift) declines on matured labels. It is the signal that matters most and the one that arrives last.",
+            },
+            {
+              t: "Detection methods",
+              d: "Statistical distances between a reference window and a current window, per feature and for predictions.",
               sub: [
-                "IVF (inverted file index): cluster the vectors and search only the nprobe nearest clusters; cheaper to build and lighter than HNSW, with recall set by nprobe",
-                "PQ (product quantisation): compress each vector into a short code; large memory savings at some cost in accuracy; often combined with IVF as IVF-PQ",
-              ],
-            },
-            {
-              t: "HNSW tuning parameters",
-              d: "The knobs that set the HNSW trade-off.",
-              sub: [
-                "M: links per node; higher improves recall and increases memory",
-                "ef_construction: candidate list size while building; higher gives a better graph at the cost of build time",
-                "ef_search: candidate list size per query; higher raises recall and latency, and can be changed without rebuilding",
-              ],
-            },
-          ],
-        },
-        {
-          title: "Retrieval Strategies",
-          summary:
-            "Retrieval is a funnel. The first stage must be cheap and wide so the right passage is somewhere among the candidates (recall); later stages are expensive and narrow so only the best reach the prompt (precision).\n\nThe design question is how many stages fit in the latency budget, and how many candidates each stage passes on.",
-          items: [
-            {
-              t: "Single-stage retrieval",
-              d: "Top-k vector search, straight into the prompt. Fast and simple, but it can miss exact matches such as product codes or names, and whatever ranks in the top k goes in, relevant or not.",
-            },
-            {
-              t: "Hybrid retrieval",
-              d: "Query a lexical index (BM25) and a vector index in parallel, then merge the results. Recovers the exact-match queries that dense search misses, at roughly twice the first-stage work.",
-            },
-            {
-              t: "Reciprocal Rank Fusion",
-              d: "Merge ranked lists by position rather than raw score: each document scores the sum of 1/(k + rank) across the lists, with k commonly set to 60. It needs no score calibration, which matters because BM25 and cosine scores aren't comparable.",
-            },
-            {
-              t: "Multi-stage retrieval",
-              d: "Chain stages that get slower and more accurate as the candidate set shrinks.",
-              sub: [
-                "Stage 1: retrieve around 50 candidates with fast vector or hybrid search",
-                "Stage 2: re-rank those candidates with a cross-encoder",
-                "Stage 3: pass the top 5 or so to the LLM",
+                "Tests and distances: Kolmogorov-Smirnov and Wasserstein for numerical features, chi-squared for categorical, Jensen-Shannon divergence, and PSI (the population stability index)",
+                "PSI thresholds: 0.1 and 0.25 are widely used rules of thumb, not statistical laws; tune them on your own history",
+                "Large samples: with enough rows, tests flag tiny, irrelevant differences; judge by effect size and by feature importance",
+                "Multivariate: a classifier trained to tell reference data from current data detects combined shifts that single-feature checks miss",
               ],
             },
           ],
         },
         {
-          title: "Re-ranking",
+          title: "Calibration & Fairness Monitoring",
           summary:
-            "A re-ranker takes the candidates from first-stage retrieval and scores each one against the query with a heavier model. It often gives a sizeable precision gain, and it lets you send fewer, better passages to the LLM.\n\nThe cost is latency that grows with the number of candidates, so the re-ranker's input size is a budget decision.",
+            "A model can keep ranking well while its probabilities drift away from reality, and it can perform well on average while failing a segment. Both need their own monitoring.\n\nFairness is a design choice as much as a metric: decide up front which groups you compare and which kind of equality you are checking.",
           items: [
             {
-              t: "Cross-encoders",
-              d: "Encode the query and a passage together in one model pass, so the model sees how they interact. More accurate than comparing precomputed embeddings, but nothing can be precomputed, so cost scales with the candidate count. A typical use is re-ranking 25 to 50 candidates down to 5.",
+              t: "Calibration monitoring",
+              d: "Compare predicted and observed conversion rates by score decile on each matured cohort. When a model that ranks well drifts out of calibration, recalibrating can be enough without a full retrain.",
             },
             {
-              t: "LLM-based re-ranking",
-              d: "Ask an LLM to score or order the candidates. Slower and costlier than a cross-encoder, but it can reason about relevance and follow instructions such as 'prefer the newest policy'.",
+              t: "Segment performance",
+              d: "Track the key metrics by region, industry, company size, channel and rep team. An average can hide one segment where the model is useless or harmful.",
             },
             {
-              t: "Latency budget",
-              d: "Re-ranking cost depends on model size, hardware, passage length and candidate count. A cross-encoder over a few dozen passages commonly adds tens to a few hundred milliseconds, and LLM re-ranking can add seconds, so measure it per stage against a set budget.",
+              t: "Fairness metrics",
+              d: "Several definitions exist, and when base rates differ between groups they generally cannot all hold at once.",
+              sub: [
+                "Demographic parity: similar rates of positive decisions across groups",
+                "Equalised odds: similar true-positive and false-positive rates across groups",
+                "Calibration within groups: a score means the same probability in every group",
+              ],
             },
             {
-              t: "Precision gain",
-              d: "The gain depends on the corpus and on how good the first stage already is, so measure it on your own evaluation set. One public data point: in Anthropic's contextual retrieval experiments, adding a re-ranker cut the top-20 retrieval failure rate from 2.9% to 1.9%.",
+              t: "Sensitive and proxy features",
+              d: "Excluding a protected attribute doesn't remove its effect when other features act as proxies, such as location or name. For B2B lead scoring the direct risk is lower than for credit or hiring, where regulation such as the EU AI Act treats the use as high-risk, but seniority and location features still deserve review.",
             },
           ],
         },
         {
-          title: "Context Optimisation",
+          title: "Retraining Strategy",
           summary:
-            "What reaches the prompt matters as much as what is retrieved. Filtering, de-duplication and compression keep the context small, relevant and within access rules, which lowers cost and gives the model less to be distracted by.\n\nFiltering is also a security control: in a multi-tenant system, a filter on tenant and permissions is what stops one customer's documents from appearing in another customer's answer.",
+            "Retraining keeps a model current, but every retrain is a new model that can be worse than the old one. The policy decides when to retrain and, more importantly, what a retrained model must pass before it goes live.\n\nScheduled retraining is predictable; triggered retraining reacts faster. Neither is safe without the same gates as the first deployment.",
           items: [
             {
-              t: "Metadata filtering",
-              d: "Restrict the search by tenant, document type, date range or access control, shrinking the candidate pool before similarity ranking.",
+              t: "Scheduled retraining",
+              d: "Retrain on a fixed cadence, such as monthly, on the latest matured labels. Simple and predictable, but it can waste compute when nothing changed and can automatically learn from a bad month of data.",
+            },
+            {
+              t: "Triggered retraining",
+              d: "Retrain when a monitored signal crosses a threshold: performance decline, sustained drift in important features, or a known business change. It reacts faster, but noisy triggers cause churn, and retraining cannot fix a pipeline bug.",
+            },
+            {
+              t: "Risks of retraining",
+              d: "What can go wrong when models retrain themselves.",
               sub: [
-                "Pre-filtering: apply the filter inside the index search; returns a full k results, but some ANN indexes lose speed or recall with very selective filters",
-                "Post-filtering: search first, then drop non-matching results; simple, but can leave you with fewer than k results",
+                "Training on broken data: a pipeline bug becomes a model bug; validate every dataset first",
+                "Feedback loops: the model's own decisions shaped the new labels",
+                "Label lag: with a 30-day horizon, the newest data can't be used yet, so a retrain may not reflect a recent change",
+                "Silent regressions: a retrain that improves the average but breaks a segment",
               ],
             },
             {
-              t: "Deduplication",
-              d: "Remove near-duplicate chunks (overlapping windows, copied boilerplate, several versions of the same document) so the prompt doesn't spend tokens on the same fact twice.",
+              t: "Retrain gate",
+              d: "Treat a retrained model as a challenger: same validation, evaluation, segment checks and approval as a new model, then shadow or canary before it becomes champion.",
+            },
+          ],
+        },
+        {
+          title: "Human Review & Incidents",
+          summary:
+            "ML incidents rarely look like outages. They look like a gradual complaint (\"the scores feel wrong lately\") or a sudden change in what reps see.\n\nDesign the human loop and the playbook before launch: who reviews what, what signals trigger an incident, and how you fall back safely.",
+          items: [
+            {
+              t: "Human-in-the-loop review",
+              d: "Route uncertain or high-impact predictions to people, and sample routine ones for review. Reviews, overrides and rep feedback become labelled evidence for the next model.",
             },
             {
-              t: "Maximal Marginal Relevance",
-              d: "Select results one at a time, scoring each by its relevance to the query minus its similarity to what is already selected. A weight (lambda) trades relevance against diversity.",
+              t: "Incident playbook",
+              d: "A written runbook for model incidents.",
+              sub: [
+                "Detect: which alerts page someone, and which go to a weekly review",
+                "Triage: pipeline or data problem, model problem, or a real change in the world?",
+                "Mitigate: serve yesterday's scores, roll back to the previous version, or fall back to the rule-based queue",
+                "Communicate: tell sales and customer success what changed and what to do meanwhile",
+                "Learn: a blameless post-mortem with a monitoring or gate change as the outcome",
+              ],
             },
             {
-              t: "Context compression",
-              d: "Shrink retrieved text before generation: keep only the sentences relevant to the query, or have an LLM summarise the chunks. Saves prompt tokens, but adds a step and can drop the detail the answer needed.",
+              t: "Safe fallbacks",
+              d: "Every model needs a non-ML fallback that the business can live with for a few days, such as the old rule-based ranking. Test that switching to it works.",
+            },
+            {
+              t: "Monitoring plan",
+              d: "A starting point for lead scoring; thresholds are illustrative and should be tuned on your own history.",
+              example: `signal              check                              cadence  action
+pipeline            rows scored vs open leads, +/-5%   daily    block publish
+feature freshness   newest feature < 26h old           daily    serve yesterday, alert
+feature quality     null rate, ranges, new categories  daily    alert data owner
+prediction drift    share of leads in top band         daily    investigate on 2x change
+feature drift       PSI on top 20 features             weekly   investigate > 0.25
+calibration         predicted vs observed by decile    monthly  recalibrate
+performance         precision@20 on matured labels     monthly  challenger or retrain
+business            conversion vs holdout queue        monthly  review model value
+segments            precision@20 by region, size       monthly  review with RevOps`,
             },
           ],
         },
       ],
       mentalModels: [
-        "Chunking determines retrieval quality: one idea per chunk, with enough context to stand on its own.",
-        "Retrieval is a funnel: a wide top for recall, a narrow bottom for precision.",
-        "Re-ranking is usually worth its cost: spend milliseconds to save prompt tokens and get better answers.",
+        "Models decay as the world changes: plan monitoring, retraining and replacement from day one.",
+        "Most drift is a broken pipeline, not a changed world: check the data before the model.",
+        "A retrained model is a new model and passes the same gates.",
       ],
       exercises: [
         {
-          title: "Design a RAG system for a travel knowledge base",
-          d: "Documents: destination guides, hotel descriptions, activity listings and FAQs.",
+          title: "Production ML architecture",
+          d: "The design doc for lead scoring and churn in the capstone company, built on 3.1 to 3.3.",
           steps: [
-            "Choose a chunking strategy per document type (for example hierarchical for long guides, one chunk per FAQ entry) and justify each",
-            "Lay out the pipeline: document parsing → chunking → embedding → vector DB → hybrid retrieval → re-ranking → LLM",
-            "Decide which metadata to store for filtering, such as destination, season, price band and language",
-            "Write a latency budget per stage that adds up to your end-to-end target",
+            "Draw the lifecycle for both models, from the curated data products to the prediction log, marking what is versioned at each step",
+            "Write the monitoring plan: every signal with its check, cadence, owner and action, including how you handle the 30-day and 90-day label delays",
+            "Define the retraining policy: schedule, triggers and the retrain gate",
+            "Write the rollback runbook and the non-ML fallback for each model",
+            "Answer the capstone question: how do you roll back a bad lead-scoring model, and how do you keep a deleted customer out of the next training set?",
           ],
         },
         {
-          title: "RAG evaluation exercise",
-          d: "Measure before you tune.",
+          title: "Model failure post-mortem",
+          d: "Learn how ML systems fail in practice, then write one yourself.",
           steps: [
-            "Build a small RAG system with LangChain or LlamaIndex",
-            "Write 20 test queries with expected answers and the passages that support them",
-            "Measure retrieval recall, re-ranking precision and answer faithfulness with RAGAS metrics (context recall, context precision, faithfulness)",
-            "Change one thing at a time (chunking strategy, embedding model, re-ranker) and record its effect on each metric",
+            "Find three real incident write-ups of ML failures, for example in the AI Incident Database or engineering blogs",
+            "For each, write the root cause, time to detection, how the team recovered and what would have prevented it",
+            "Note which failures ordinary service monitoring would have missed, and which ML-specific check would have caught them",
+            "Write a blameless post-mortem for this scenario: a HubSpot field rename makes 'demo_requested' null for two weeks, scores quietly shift, and reps notice before any alert fires",
+          ],
+        },
+        {
+          title: "Simulate drift",
+          d: "See which detectors fire, and when.",
+          steps: [
+            "Take a trained model and a reference dataset, then create three altered copies: a covariate shift, a broken feature (all nulls) and a concept change (flipped relationship)",
+            "Run Evidently or NannyML drift reports on each",
+            "Record which kind each detector catches, and which needs labels to see",
           ],
         },
       ],
       resources: [
+        {
+          kind: "article",
+          title: "Data Distribution Shifts and Monitoring (Chip Huyen)",
+          url: "https://huyenchip.com/2022/02/07/data-distribution-shifts-and-monitoring.html",
+          free: true,
+          note: "Types of shift, detection and what to monitor; a long free version of the DMLS chapter",
+        },
+        {
+          kind: "docs",
+          title: "Evidently documentation",
+          url: "https://docs.evidentlyai.com/",
+          free: true,
+          note: "Open-source data drift and model quality reports; read the data drift method notes",
+        },
+        {
+          kind: "docs",
+          title: "NannyML documentation",
+          url: "https://nannyml.readthedocs.io/en/stable/",
+          free: true,
+          note: "Performance estimation without labels (CBPE) and multivariate drift detection",
+        },
+        {
+          kind: "docs",
+          title: "Fairlearn user guide",
+          url: "https://fairlearn.org/main/user_guide/index.html",
+          free: true,
+          note: "Fairness metrics, assessment by group, and the trade-offs between definitions",
+        },
+        {
+          kind: "paper",
+          title: "Operationalizing Machine Learning: An Interview Study (Shankar et al., 2022)",
+          url: "https://arxiv.org/abs/2209.09125",
+          free: true,
+          note: "How ML engineers actually monitor, retrain and respond to incidents",
+        },
         {
           kind: "practice",
-          title: "Advanced RAG Techniques (Google Codelabs)",
-          url: "https://codelabs.developers.google.com/codelabs/production-ready-ai-with-gc/8-advanced-rag-methods/advanced-rag-methods",
+          title: "AI Incident Database",
+          url: "https://incidentdatabase.ai/",
           free: true,
-          note: "Chunking, re-ranking and query transformation on Cloud SQL and Vertex AI",
-        },
-        {
-          kind: "docs",
-          title: "Optimize RAG retrieval pipelines for latency and precision (AWS Well-Architected)",
-          url: "https://docs.aws.amazon.com/wellarchitected/latest/agentic-ai-lens/agentperf03-bp03.html",
-          free: true,
-          note: "Agentic AI Lens best practice AGENTPERF03-BP03",
-        },
-        {
-          kind: "article",
-          title: "Introducing Contextual Retrieval (Anthropic)",
-          url: "https://www.anthropic.com/engineering/contextual-retrieval",
-          free: true,
-          note: "Embeddings plus BM25 plus re-ranking, with measured results",
-        },
-        {
-          kind: "course",
-          title: "Retrieval Augmented Generation (DeepLearning.AI)",
-          url: "https://www.deeplearning.ai/courses/retrieval-augmented-generation",
-          note: "Zain Hasan's course on building, evaluating and running RAG in production; first module free",
-        },
-        {
-          kind: "docs",
-          title: "Ragas metrics",
-          url: "https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/",
-          free: true,
-          note: "Context precision, context recall and faithfulness, for the evaluation exercise",
-        },
-        {
-          kind: "article",
-          title: "Hierarchical Navigable Small Worlds (Pinecone)",
-          url: "https://www.pinecone.io/learn/series/faiss/hnsw/",
-          free: true,
-          note: "How HNSW works, and how M, efConstruction and efSearch trade recall, speed and memory",
-        },
-      ],
-    },
-    {
-      id: "3.3",
-      title: "Agentic AI Architecture Patterns",
-      summary:
-        "An agent is an LLM that chooses its own next step: it reasons, calls tools, observes the results and continues until the goal is met. This module covers how a single agent reasons, remembers and uses tools; how several agents coordinate; and the controls that keep them safe and reliable.\n\nThe central trade-off is autonomy against predictability. Each extra degree of freedom handles more open-ended tasks and adds cost, latency and new ways to fail, so give a system the least agency that does the job.",
-      topics: [
-        {
-          title: "Single-Agent Reasoning",
-          summary:
-            "How a single agent decides what to do next. The options range from one prompt and one response to exploring many candidate lines of reasoning, and each step up buys capability with more model calls.\n\nBefore choosing, ask whether the task needs an agent at all: a fixed workflow of LLM calls is cheaper, faster and easier to test when the steps are known in advance.",
-          items: [
-            {
-              t: "Workflows vs agents",
-              d: "In a workflow, code defines the path and LLMs fill in the steps; in an agent, the LLM chooses the path at run time. Start with the simplest option and add agency only when a fixed path can't handle the task.",
-            },
-            {
-              t: "Reactive prompting",
-              d: "One prompt in, one response out, with no planning or tool loop. Cheapest and most predictable; enough for classification, extraction and drafting.",
-            },
-            {
-              t: "Plan-then-act",
-              d: "Generate a full plan first, then execute its steps in order. Easy to inspect and approve up front, but brittle when an early result should change the plan, so add a re-planning step.",
-            },
-            {
-              t: "ReAct loop",
-              d: "Interleave reasoning and acting: think, call a tool, observe the result, repeat. It adapts to what it finds, but every turn is another model call, so the loop needs a step limit.",
-            },
-            {
-              t: "Search over thoughts",
-              d: "Generate several candidate reasoning paths and evaluate them, as in Tree of Thoughts or Graph of Thoughts. Helps on problems that need lookahead or backtracking, at many times the cost of a single pass.",
-            },
-          ],
-        },
-        {
-          title: "Memory Architectures",
-          summary:
-            "An LLM keeps nothing between calls, so any memory an agent has is something the system stores and puts back into the context. Memory design decides what is kept, where, for how long, and how it is found again.\n\nThe trade-off is continuity against cost, privacy and staleness: remembering more helps personalisation, but every stored fact must be retrieved correctly, kept current and be deletable.",
-          items: [
-            {
-              t: "Working memory",
-              d: "The current context window: the conversation, tool results and intermediate reasoning for the task at hand. Limited in size, so long tasks need summarising or trimming.",
-            },
-            {
-              t: "Episodic memory",
-              d: "Records of past interactions and their outcomes, such as how a similar request was resolved last time. Lets an agent carry experience across sessions.",
-            },
-            {
-              t: "Semantic memory",
-              d: "Durable facts and knowledge: user preferences, domain facts, profiles of customers or products. Needs rules for updating and resolving conflicts when a fact changes.",
-            },
-            {
-              t: "Procedural memory",
-              d: "Knowing how: instructions, tool-use recipes and learned skills. Usually lives in the system prompt, code or a skill library rather than a database.",
-            },
-            {
-              t: "Retrieval-based memory",
-              d: "Store memories as embeddings and retrieve the relevant ones on each turn: RAG applied to memory, called the Retriever pattern in the system-theoretic patterns paper. It is a mechanism for episodic or semantic memory, with the same chunking, ranking and staleness problems as any RAG system.",
-            },
-          ],
-        },
-        {
-          title: "Tool-Using Agents",
-          summary:
-            "Tools are how an agent acts on the world: search, databases, APIs, code execution. The model emits a structured call, the system executes it and returns the result.\n\nTools are also where the risk is, because a wrong call can change real data or spend real money. Design tool interfaces like public APIs: narrow, typed, validated and permissioned.",
-          items: [
-            {
-              t: "Function calling",
-              d: "The model returns a structured call (a tool name plus JSON arguments matching a schema) instead of free text, and your code validates and runs it. Clear names, descriptions and schemas matter as much as the prompt; the Model Context Protocol (MCP) standardises how tools are exposed to agents.",
-            },
-            {
-              t: "Tool selection",
-              d: "Choosing which tool fits the user's intent. Accuracy tends to drop as the tool list grows and descriptions overlap, so keep each agent's tool set small or route to a subset first.",
-            },
-            {
-              t: "Tool chaining",
-              d: "Feeding one tool's output into the next call: search flights, then check the fare rules, then hold a seat. Every hop can fail, so validate intermediate results.",
-            },
-            {
-              t: "Error handling",
-              d: "What happens when a tool call fails or returns nonsense.",
-              sub: [
-                "Retry: for transient errors, with backoff and a limit",
-                "Fallback: an alternative tool, a cached answer or a simpler path",
-                "Ask a human: escalate when the agent is stuck or the action is risky",
-                "Idempotency: make side-effecting tools safe to retry, for example with an idempotency key, so a retry doesn't book twice",
-              ],
-            },
-          ],
-        },
-        {
-          title: "Multi-Agent Coordination",
-          summary:
-            "Multi-agent systems split work across agents that each have their own prompt, tools and context. The split helps when a task has separable parts or needs more context than one agent can hold; it hurts when agents must share a lot of state, because coordination overhead and failure modes multiply.\n\nThe core choice is the topology: a central supervisor, or peers that talk to each other directly.",
-          items: [
-            {
-              t: "Centralised supervisor-worker",
-              d: "A supervisor agent breaks down the task, delegates to workers and combines the results. Easy to trace and control, but the supervisor is a bottleneck and a single point of failure.",
-              sub: [
-                "Supervisor: plans, delegates and decides when the task is done",
-                "Workers: execute specialised subtasks and report back",
-                "Use case: complex workflows that need orchestration, such as research, then drafting, then review",
-              ],
-            },
-            {
-              t: "Decentralised peer-to-peer",
-              d: "Agents hand off to each other or communicate directly through a protocol such as Agent2Agent (A2A), with no central coordinator. No single point of failure and more flexible, but harder to trace, and loops and termination become your problem.",
-              sub: [
-                "Use case: collaborative problem-solving where the next expert depends on what the last one found",
-              ],
-            },
-            {
-              t: "Specialist agents",
-              d: "Domain-specific agents (researcher, writer, coder, reviewer), each with its own prompt, tools and knowledge. Narrow roles make each agent easier to prompt, test and permission.",
-            },
-            {
-              t: "Message passing vs shared state",
-              d: "Agents coordinate by sending messages (explicit and easy to log, but context must be copied) or by reading and writing shared state such as a blackboard or graph state (less copying, but needs rules for concurrent writes).",
-            },
-            {
-              t: "Multi-agent debate",
-              d: "Several agents propose answers, critique each other over a few rounds and converge on one. It can improve reasoning and factual accuracy, at several times the cost, and agents can also converge on a shared mistake.",
-            },
-          ],
-        },
-        {
-          title: "Oversight & Control Patterns",
-          summary:
-            "Patterns that keep agents within safe limits and let them survive long tasks: validating what comes in, checkpointing state, limiting what agents may do, and bringing in a human where judgement or authority is needed.\n\nAn architecture review will ask about these first, because they bound the blast radius when the model gets something wrong.",
-          items: [
-            {
-              t: "Human-in-the-loop",
-              d: "The agent pauses for approval at defined checkpoints, typically before irreversible or costly actions such as payments, emails or deletions. Put checkpoints where the risk is, not everywhere, or reviewers start rubber-stamping.",
-            },
-            {
-              t: "Agent-to-human handoff",
-              d: "Escalate the whole case to a person when confidence is low, the request is out of scope or policy requires it. Pass the full context along so the human doesn't start from zero.",
-            },
-            {
-              t: "Integrator pattern",
-              d: "Validate incoming information (tool results, retrieved documents, other agents' messages) before it enters the agent's state. The system-theoretic patterns paper names this the Integrator; in practice it is also where you check tool output for injected instructions.",
-            },
-            {
-              t: "Long-running workflows",
-              d: "Tasks that run for minutes or days need durable state: checkpoint after each step, so a crash or a wait for approval resumes where it left off instead of starting over. Durable execution engines such as Temporal, or framework checkpointers such as LangGraph's, provide this.",
-            },
-            {
-              t: "Scoping and guardrails",
-              d: "Limit what an agent can do, so a mistake stays small.",
-              sub: [
-                "Least privilege: only the tools and data scopes the task needs, using the end user's permissions rather than a shared admin key",
-                "Budgets: caps on steps, tokens, time and spend per task",
-                "Termination conditions: explicit criteria for done, plus a hard stop for loops",
-                "Sandboxing: run generated code and risky actions in an isolated environment",
-              ],
-            },
-          ],
-        },
-        {
-          title: "Agentic System Taxonomy",
-          summary:
-            "A way to classify any agentic system along a few axes, useful for comparing frameworks and for describing your own design precisely.\n\nThe axes are independent: a single agent can plan or search, and a multi-agent system can be built from purely reactive agents.",
-          items: [
-            {
-              t: "Architectural paradigm",
-              d: "Symbolic systems (rules, classical planners, explicit state) are predictable and auditable; neural systems (LLM-driven) are flexible but stochastic. The Abou Ali and Dornaika survey finds symbolic systems dominate safety-critical domains and argues for hybrids.",
-            },
-            {
-              t: "Degree of agency",
-              d: "Single-agent or multi-agent. More agents give separation of concerns and parallelism, at the cost of coordination overhead and more failure modes.",
-            },
-            {
-              t: "Coordination mechanism",
-              d: "Centralised (a supervisor decides) or decentralised (peers negotiate or hand off). The same trade-off as any distributed system: control and traceability against resilience and flexibility.",
-            },
-            {
-              t: "Reasoning mode",
-              d: "Reactive (respond directly), planning (plan, then act) or search-based (explore and evaluate alternatives). Cost and latency usually grow in that order.",
-            },
-          ],
-        },
-      ],
-      mentalModels: [
-        "Agents are state machines: track state, handle transitions, manage failures.",
-        "Multi-agent systems are distributed systems: apply consensus, coordination and fault-tolerance principles.",
-        "Agency is a spectrum, from simple automation to autonomous decision-making: use the least that does the job.",
-      ],
-      exercises: [
-        {
-          title: "Design a multi-agent travel planning system",
-          d: "Agents: Planner (builds the itinerary), Researcher (fetches information), Booker (makes reservations) and Budget Manager (tracks costs).",
-          steps: [
-            "Choose the coordination model, central supervisor or peer-to-peer, and justify it",
-            "Design memory: a shared vector DB for destination information plus per-user preferences",
-            "Define each agent's tools (flight, hotel, weather and payment APIs) and the permissions each one gets",
-            "Document the communication protocol and failure handling, including what happens when a booking succeeds but payment fails",
-            "Mark the human-in-the-loop points, at minimum before any payment",
-          ],
-        },
-        {
-          title: "Agentic framework comparison",
-          d: "Compare three agent frameworks, for example LangGraph, CrewAI and Microsoft Agent Framework (the successor to AutoGen, which is now in maintenance mode).",
-          steps: [
-            "For each, analyse the coordination model, memory strategy, tool integration and error handling",
-            "Place each one on the taxonomy above",
-            "Write the comparison: strengths, weaknesses and best use cases",
-          ],
-        },
-      ],
-      resources: [
-        {
-          kind: "article",
-          title: "Building effective agents (Anthropic)",
-          url: "https://www.anthropic.com/engineering/building-effective-agents",
-          free: true,
-          note: "Workflow and agent patterns, and when not to build an agent",
-        },
-        {
-          kind: "docs",
-          title: "Choose your agentic AI architecture components (Google Cloud)",
-          url: "https://docs.cloud.google.com/architecture/choose-agentic-ai-architecture-components",
-          free: true,
-          note: "Frameworks, tools, memory and runtimes; its companion page on agent design patterns is also worth reading",
-        },
-        {
-          kind: "docs",
-          title: "Enterprise Agentic Architecture and Design Patterns (Salesforce)",
-          url: "https://architect.salesforce.com/docs/architect/fundamentals/guide/enterprise-agentic-architecture.html",
-          free: true,
-          note: "Named patterns for interaction, specialist, utility and long-running agents",
-        },
-        {
-          kind: "paper",
-          title: "Agentic Design Patterns: A System-Theoretic Framework",
-          url: "https://arxiv.org/abs/2601.19752",
-          free: true,
-          note: "12 patterns, including Integrator and Retriever",
-        },
-        {
-          kind: "paper",
-          title: "Agentic AI: A Comprehensive Survey of Architectures, Applications, and Future Directions",
-          url: "https://arxiv.org/abs/2510.25445",
-          free: true,
-          note: "Source of the symbolic vs neural taxonomy",
-        },
-        {
-          kind: "paper",
-          title: "Architectures for Building Agentic AI (Nowaczyk)",
-          url: "https://arxiv.org/abs/2512.09458",
-          free: true,
-          note: "Book chapter arguing that reliability is an architectural property",
-        },
-        {
-          kind: "paper",
-          title: "ReAct: Synergizing Reasoning and Acting in Language Models",
-          url: "https://arxiv.org/abs/2210.03629",
-          free: true,
-          note: "The paper behind the reason, act, observe loop",
+          note: "Real AI failures to use for the post-mortem exercise",
         },
       ],
     },

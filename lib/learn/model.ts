@@ -4,9 +4,12 @@
 // after the owner check.
 
 /** A checkable thing to learn. `t` is short (it becomes the id), `d` is a
- *  one-line explanation, `sub` holds detail bullets ("Name: explanation").
+ *  one-line explanation, `sub` holds detail bullets ("Name: explanation"),
+ *  `example` is preformatted text (a schema, a flow, a bad vs better API).
  *  Set `id` to keep a tick when you reword `t`. */
-export type Item = string | { t: string; d?: string; sub?: string[]; id?: string };
+export type Item =
+  | string
+  | { t: string; d?: string; sub?: string[]; example?: string; id?: string };
 
 export type Topic = {
   title: string;
@@ -38,6 +41,10 @@ export type Module = {
   /** "1.1" */
   id: string;
   title: string;
+  /** When in the plan, e.g. "Weeks 7–8" */
+  weeks?: string;
+  /** What you should have produced by the end of the module */
+  deliverable?: string;
   summary: string;
   topics: Topic[];
   mentalModels: string[];
