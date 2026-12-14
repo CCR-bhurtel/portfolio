@@ -64,6 +64,18 @@ export const phase2: Phase = {
               d: "Estimate a request's tokens with the wrong tokenizer (tiktoken for a Llama model) and set max_model_len just above that estimate. Send the request to vLLM, read the length error it returns, and compare the two counts.",
             },
           ],
+          assignment: {
+            title: "Open-source token-cost CLI",
+            brief: "Turn the day's analyzer into a small published CLI that reports token counts, fertility and cost for any file across 3–4 tokenizers. CPU only.",
+            steps: [
+              "Support at least the Llama 3, Qwen 2.5 and Mistral tokenizers via Hugging Face tokenizers, plus one API tokenizer or its published count endpoint",
+              "Add a pricing table in a YAML file the user can edit, so cost per 1M tokens is never hard-coded",
+              "Run it on a fixed corpus: English prose, Nepali text, minified JSON, Python code and a chat transcript",
+              "Output a table and a CSV; add tests for the fertility calculation",
+              "Publish the repo with a README chart of fertility by payload type and tokenizer, and a short LinkedIn post on why Nepali and JSON cost more",
+            ],
+            standout: "It shows you reason about cost before traffic arrives. The chart puts a measured number on something most teams guess: how many more tokens the same content costs in another language or format.",
+          },
         },
         {
           title: "Day 32 · Forward pass: prefill vs decode",
@@ -104,6 +116,18 @@ export const phase2: Phase = {
               d: "Measure tokens/s for a single stream on your GPU and compare it with bandwidth ÷ weight bytes. If you are far below the ceiling, look for CPU overhead (CUDA graphs disabled with --enforce-eager, slow sampling, Python tokenization) with nvidia-smi and py-spy.",
             },
           ],
+          assignment: {
+            title: "Prefill vs decode explainer with a roofline",
+            brief: "Write a public note that derives the arithmetic intensity of prefill and decode for an 8B model and places both on a roofline for an A10G, L4 and H100. Maths only, no GPU.",
+            steps: [
+              "Derive FLOPs and bytes moved per token for prefill (batch of prompt tokens) and decode (one token, batch size B)",
+              "Plot a roofline per GPU from published peak FLOPs and memory bandwidth, and mark prefill and decode at batch 1, 8 and 64",
+              "Compute the batch size where decode stops being bandwidth-bound on each GPU",
+              "Put the calculation in a notebook so anyone can change the model shape",
+              "Publish the note with the roofline chart on your portfolio and link the notebook",
+            ],
+            standout: "Few candidates can explain from first principles why batching helps decode and not prefill. The chart and the crossover batch size are proof you can.",
+          },
         },
         {
           title: "Day 33 · TTFT, ITL, TPOT & goodput",
@@ -140,6 +164,18 @@ export const phase2: Phase = {
               d: "Put a proxy with response buffering on (nginx default proxy_buffering on) in front of the endpoint and rerun the harness. TTFT should jump and ITL collapse to near zero because tokens arrive in chunks. Confirm in the raw timings, then turn buffering off.",
             },
           ],
+          assignment: {
+            title: "Reusable LLM latency benchmark package",
+            brief: "Package the TTFT/ITL harness as an installable tool that hits any OpenAI-compatible endpoint and reports p50/p95/p99 and SLA goodput.",
+            steps: [
+              "Accept endpoint, model, concurrency, prompt set and SLO thresholds (TTFT, ITL) as flags or a YAML file",
+              "Record per-request timings to JSONL so results can be re-analysed later",
+              "Report TTFT, ITL, TPOT percentiles, output tokens/s and goodput (share of requests meeting both SLOs)",
+              "Validate it against a hosted API (or Bedrock) at concurrency 1, 8 and 32; no GPU needed today",
+              "Publish the package with a sample report and a chart of goodput vs concurrency in the README",
+            ],
+            standout: "You will reuse it in every later benchmark, and it shows you measure goodput, not raw tokens/s, which is the metric serving teams actually optimise.",
+          },
         },
         {
           title: "Day 34 · KV cache math & capacity planning",
@@ -180,6 +216,18 @@ export const phase2: Phase = {
               d: "Start vLLM with --max-model-len larger than the KV cache can hold (for example 32768 on a 24 GB GPU with an 8B BF16 model). Read the startup error about KV cache capacity, then fix it by lowering max-model-len, raising gpu-memory-utilization or using an FP8 KV cache, and record what each costs.",
             },
           ],
+          assignment: {
+            title: "KV cache & VRAM planner as a web tool",
+            brief: "Publish the capacity planner as a small static web page or CLI: pick a model and GPU, get KV bytes per token, max concurrent sequences and max context. CPU only.",
+            steps: [
+              "Load model shapes (layers, KV heads, head_dim) from Hugging Face config.json instead of hard-coding them",
+              "Account for weights, KV cache, activation headroom and the gpu-memory-utilization setting",
+              "Show the effect of GQA, FP8 KV cache and context length on max concurrency",
+              "Check two predictions against vLLM's logged KV cache capacity from a public run or your Day 41 run, and note the gap",
+              "Deploy it (GitHub Pages or your portfolio) and post a screenshot comparing Llama 3.1 8B and 70B on an L40S",
+            ],
+            standout: "A planner others can use is a strong artifact: it shows the VRAM maths is yours and saves real teams a guess. Quote the measured vs predicted error to show you validated it.",
+          },
         },
         {
           title: "Day 35 · GPU architecture & AWS AI silicon",
@@ -223,6 +271,18 @@ export const phase2: Phase = {
               d: "Request a GPU instance type in a region or AZ where you have no quota or there is no capacity. Read the InsufficientInstanceCapacity or quota error, find the Service Quotas entry for G and VT or P instances, and add a fallback instance type list to your Terraform.",
             },
           ],
+          assignment: {
+            title: "AWS GPU instance selection matrix",
+            brief: "Publish a decision matrix mapping 3B–70B models and three workloads to the cheapest AWS instance that meets an SLO, with the reasoning shown. Research only, no GPU.",
+            steps: [
+              "List g5, g6, g6e, p4d, p5 and inf2 sizes with GPU memory, bandwidth and current on-demand price in one region (record the date)",
+              "For each model size and precision, compute whether weights plus a target KV cache fit, and the single-GPU vs multi-GPU need",
+              "Estimate decode tokens/s upper bound from bandwidth for each fit",
+              "Pick a recommendation per cell and write one line on why",
+              "Publish the matrix as a table in a repo and a portfolio note, dated, with sources for every spec",
+            ],
+            standout: "Clients ask exactly this question first. A sourced, dated matrix shows you can turn hardware specs into a cost decision.",
+          },
         },
         {
           title: "Day 36 · Precision & quantization theory",
@@ -265,6 +325,18 @@ export const phase2: Phase = {
               d: "Try to serve an FP8 checkpoint with FP8 compute on an A10G (g5). Read what the engine does: it may fall back to weight-only FP8 kernels or refuse. Note the throughput difference and why hardware support matters.",
             },
           ],
+          assignment: {
+            title: "Quantization drift report on one model",
+            brief: "Measure what BF16, FP8 and 4-bit cost in quality for one 8B model on a small, fixed eval, and publish the results. One g6.xlarge for under 2 hours, then tear down.",
+            steps: [
+              "Pick three checkpoints of the same model: BF16, FP8 and AWQ or GPTQ 4-bit",
+              "Measure weight memory, perplexity on a fixed text sample and exact-match on 50 task prompts (e.g. JSON extraction)",
+              "Diff outputs token by token on 20 prompts and count divergences",
+              "Tear the instance down and record the run cost",
+              "Publish a short report with a table of memory saved vs quality lost and the raw outputs in the repo",
+            ],
+            standout: "It replaces 'quantization is basically free' with numbers on a real task, which is the call teams have to make before choosing a GPU.",
+          },
         },
         {
           title: "Day 37 · Quantization formats in production",
@@ -302,6 +374,18 @@ export const phase2: Phase = {
               d: "Pass an explicit --quantization flag that does not match the checkpoint (for example gptq for an AWQ model). Read the error, then remove the flag and let the engine detect the format from config.json.",
             },
           ],
+          assignment: {
+            title: "BF16 vs AWQ vs FP8 throughput benchmark",
+            brief: "Benchmark the same 8B model in three formats on one GPU with your Day 33 harness and publish throughput, latency and VRAM per format. Single g6.xlarge (L4 supports FP8), torn down after.",
+            steps: [
+              "Serve each format in vLLM with identical flags except quantization",
+              "Run the same prompt set at concurrency 1, 16 and 64",
+              "Record tokens/s, TTFT p95, ITL p95, and KV cache capacity reported at startup",
+              "Combine with Day 36 quality numbers into one trade-off table",
+              "Publish the benchmark folder, raw JSONL and a chart of tokens/s vs concurrency per format",
+            ],
+            standout: "It shows you can pick a quantization format from measured throughput and quality together, with the KV headroom each format buys.",
+          },
         },
         {
           title: "Day 38 · Continuous batching & PagedAttention",
@@ -339,6 +423,18 @@ export const phase2: Phase = {
               d: "Lower --gpu-memory-utilization until the KV cache holds only a few sequences, then send 32 concurrent long requests. Find the preemption warnings in the logs and the metric, and see the ITL spikes in your harness output.",
             },
           ],
+          assignment: {
+            title: "Chunked prefill tail-latency experiment",
+            brief: "Show, with a chart, how a long prompt arriving mid-stream affects other users' ITL with and without chunked prefill. Single GPU, under 2 hours.",
+            steps: [
+              "Run steady decode traffic at moderate concurrency",
+              "Inject 8K-token prompts every few seconds",
+              "Compare ITL p99 for the steady users across chunked prefill off/on and two max-num-batched-tokens values",
+              "Plot ITL over time with the long-prompt arrivals marked",
+              "Publish the experiment, script and chart as a short write-up",
+            ],
+            standout: "Head-of-line blocking is a real production complaint. A before/after p99 ITL chart shows you can diagnose and fix it with a scheduler setting.",
+          },
         },
         {
           title: "Day 39 · Prefix caching & speculative decode",
@@ -380,6 +476,18 @@ export const phase2: Phase = {
               d: "Add the current timestamp as the first line of the system prompt and rerun the lab. Watch the hit rate drop to near zero and TTFT return to the uncached level, then move the timestamp to the end.",
             },
           ],
+          assignment: {
+            title: "Prefix caching savings on multi-turn RAG",
+            brief: "Measure the TTFT and GPU time saved by prefix caching on a realistic RAG workload with a shared 4K-token prefix, and express it in dollars.",
+            steps: [
+              "Build a replayable workload: shared system prompt plus document, varied user questions, multi-turn follow-ups",
+              "Run with prefix caching off and on; record TTFT p50/p95 and prefill tokens computed",
+              "Report the prefix cache hit rate from vLLM metrics",
+              "Convert saved GPU seconds into $ per 1M requests at your instance price",
+              "Publish the workload generator and a chart of TTFT with and without caching",
+            ],
+            standout: "It ties an engine feature to money, which is what makes a client sign. TTFT reduction plus $ saved is the headline number.",
+          },
         },
         {
           title: "Day 40 · Tensor, pipeline & expert parallel",
@@ -413,6 +521,18 @@ export const phase2: Phase = {
               d: "If you can get a multi-GPU g5 or g6 instance, serve an 8B model with --tensor-parallel-size 2 and compare ITL and throughput against two TP=1 replicas. If NCCL fails to start, set NCCL_DEBUG=INFO and read which transport it chose.",
             },
           ],
+          assignment: {
+            title: "Multi-GPU parallelism decision guide",
+            brief: "Write a one-page guide, with diagrams, on when to use TP=2/4, pipeline parallel or data-parallel replicas on AWS instances. Maths and diagrams; no GPU needed.",
+            steps: [
+              "Draw the communication pattern per strategy (all-reduce per layer for TP, activations between stages for PP)",
+              "Estimate all-reduce cost per token for TP=2 over PCIe (g5.12xlarge) vs NVLink (p4d/p5)",
+              "Compare a 70B model on TP=4 vs two replicas of a smaller quantized model for a throughput target",
+              "Write a decision table: model size, interconnect, latency target → strategy",
+              "Publish the guide with diagrams on your portfolio",
+            ],
+            standout: "It shows you can reason about interconnect cost before renting 8 GPUs, a question that comes up in every serious inference design interview.",
+          },
         },
       ],
       mentalModels: [
@@ -532,6 +652,18 @@ export const phase2: Phase = {
               d: "Start the second engine while the first still holds the GPU. Read the CUDA out-of-memory error, find the holding process with nvidia-smi, and write a script that checks the GPU is free before starting an engine.",
             },
           ],
+          assignment: {
+            title: "vLLM vs SGLang head-to-head report",
+            brief: "Publish a fair, reproducible comparison of vLLM and SGLang on chat, shared-prefix RAG and JSON output for one model on one GPU.",
+            steps: [
+              "Pin versions, model, GPU and flags in a config file; note every non-default flag",
+              "Run your harness on all three workloads at three concurrency levels",
+              "Measure JSON schema validity and throughput with each engine's structured output",
+              "Write up where each wins and why, citing the engine feature responsible",
+              "Publish the repo with raw results and a summary chart; open a GitHub discussion or issue upstream if you find a reproducible anomaly",
+            ],
+            standout: "Engine choice is a frequent client question, and a reproducible, versioned comparison carries more weight than blog opinions.",
+          },
         },
         {
           title: "Day 42 · CUDA, container runtime & DCGM",
@@ -570,6 +702,18 @@ export const phase2: Phase = {
               d: "Run a container built for a newer CUDA than the host driver supports. Read the 'CUDA driver version is insufficient' (or forward-compatibility) error, check nvidia-smi, and fix it by changing the AMI or the image tag rather than patching inside the container.",
             },
           ],
+          assignment: {
+            title: "GPU node observability starter",
+            brief: "Ship a Terraform module plus Grafana dashboard JSON that brings up a GPU node with DCGM exporter and the vLLM metrics wired in.",
+            steps: [
+              "Terraform: GPU instance, NVIDIA drivers via the Deep Learning AMI or user data, DCGM exporter container",
+              "Scrape DCGM and vLLM /metrics into Prometheus (local or AMP)",
+              "Build a dashboard: GPU util, FB used, DRAM active, requests running/waiting, KV cache usage, TTFT",
+              "Add two alerts: KV cache usage above 90% and waiting requests above a threshold",
+              "Publish the module and dashboard JSON with a screenshot under load",
+            ],
+            standout: "A ready-made dashboard shows you know which GPU metrics matter. 'GPU util 100%' alone means little; DRAM active and KV usage tell the real story.",
+          },
         },
         {
           title: "Day 43 · Weight loading & cold starts",
@@ -608,6 +752,18 @@ export const phase2: Phase = {
               d: "Load weights from a gp3 volume at the default 125 MB/s and watch iostat during load. Then raise provisioned throughput and compare load time, noting the cost difference.",
             },
           ],
+          assignment: {
+            title: "Cold-start budget: minutes to under a minute",
+            brief: "Cut model-server start time step by step and publish a waterfall of where each second went.",
+            steps: [
+              "Measure the baseline: instance boot, image pull, weight download from the Hugging Face Hub, load to GPU, first token",
+              "Mirror weights to S3 in the same region and pull with s5cmd to local NVMe",
+              "Pre-pull or slim the image; try the Run:ai model streamer or safetensors direct load if your vLLM version supports it",
+              "Record each phase's time per change",
+              "Publish a waterfall chart before/after with the scripts",
+            ],
+            standout: "Cold start decides how fast you can scale on a spike. A phase-by-phase waterfall shows you measured each step instead of guessing.",
+          },
         },
         {
           title: "Day 44 · Amazon Bedrock in production",
@@ -649,6 +805,18 @@ export const phase2: Phase = {
               d: "Fire concurrent requests until you hit ThrottlingException. Confirm the InvocationThrottles metric, check that your backoff doesn't retry in lockstep, and see which region served requests through the inference profile.",
             },
           ],
+          assignment: {
+            title: "Bedrock client with failover and cost logs",
+            brief: "Publish a small Python library around Bedrock Converse/ConverseStream that adds cross-region inference profiles, retries, and per-call cost logging.",
+            steps: [
+              "Wrap Converse and ConverseStream with one interface",
+              "Add retries with jitter on throttling and a fallback model list",
+              "Log input/output tokens, latency and estimated cost per call as JSON",
+              "Write tests with mocked responses for throttling and stream errors",
+              "Publish the library with a README showing a throttle storm being absorbed",
+            ],
+            standout: "Most teams use Bedrock naively. A wrapper with throttle handling and cost logging shows you've thought about production failure and spend.",
+          },
         },
         {
           title: "Day 45 · SageMaker AI inference patterns",
@@ -684,6 +852,18 @@ export const phase2: Phase = {
               d: "Set a model data URL or model id the container cannot reach (or too little container startup timeout) and watch the endpoint go to Failed. Find the cause in the endpoint's CloudWatch log group, then fix the config.",
             },
           ],
+          assignment: {
+            title: "SageMaker endpoint with scale-to-zero cost note",
+            brief: "Deploy an open-weight model on a SageMaker real-time endpoint with Terraform, autoscaling and a measured cost per 1M tokens, then tear it down.",
+            steps: [
+              "Terraform: model, endpoint config with an LMI/vLLM container, endpoint, autoscaling policy",
+              "Load test with your harness and record latency and tokens/s",
+              "Test scale-out and, if available in your region, scale-to-zero with inference components; record time to recover",
+              "Compute $/1M output tokens at the measured throughput",
+              "Publish the Terraform and a one-page note comparing it with your Day 44 Bedrock numbers",
+            ],
+            standout: "It gives you a real managed vs self-managed data point with Terraform anyone can reuse, plus a cold-start number most posts leave out.",
+          },
         },
         {
           title: "Day 46 · Inferentia2 & the Neuron SDK",
@@ -717,6 +897,18 @@ export const phase2: Phase = {
               d: "Send a request longer than the compiled sequence length bucket. Read how the server rejects or truncates it, and note how this differs from a CUDA engine that only checks max-model-len.",
             },
           ],
+          assignment: {
+            title: "Inferentia2 vs GPU break-even model",
+            brief: "Build a forkable spreadsheet or notebook showing at what traffic inf2 beats g5/g6 on $/1M tokens, including compile time and engineering cost.",
+            steps: [
+              "Collect inf2 and g5/g6 on-demand prices and published or measured throughput for one supported model (record dates)",
+              "Model cost at three traffic levels and three utilizations",
+              "Add a one-off cost for Neuron compilation and model support work",
+              "Find the break-even point and how sensitive it is to throughput",
+              "Publish the notebook and a short note with the break-even chart",
+            ],
+            standout: "It shows you weigh accelerator choice on total cost, including engineering time, not just the hourly price.",
+          },
         },
         {
           title: "Day 47 · Concurrency & KV cache saturation",
@@ -751,6 +943,18 @@ export const phase2: Phase = {
               d: "Run the sweep with a closed-loop client only, then repeat at an open-loop arrival rate just above the knee. Watch num_requests_waiting grow without bound and TTFT climb, which the closed-loop test never showed.",
             },
           ],
+          assignment: {
+            title: "Saturation-knee report with plots",
+            brief: "Run a concurrency sweep from 1 to 128 and publish where SLOs break, with queue and KV metrics alongside.",
+            steps: [
+              "Sweep concurrency in steps; hold each for a fixed time",
+              "Record TTFT, ITL, requests running/waiting and KV cache usage per step",
+              "Find the knee where goodput peaks",
+              "Write the operating limit you would set (max concurrency per replica) and why",
+              "Publish the plots and the recommended limit",
+            ],
+            standout: "A knee chart with a chosen limit is the basis of capacity planning and autoscaling. It shows you can turn benchmarks into an operating rule.",
+          },
         },
         {
           title: "Day 48 · Backpressure & stream cancellation",
@@ -782,6 +986,18 @@ export const phase2: Phase = {
               d: "Put a proxy between client and engine that doesn't propagate disconnects (or buffers the full response) and rerun the test. Watch generations continue after clients leave, then fix the proxy configuration.",
             },
           ],
+          assignment: {
+            title: "Admission control proxy with load shedding",
+            brief: "Build a small proxy in front of vLLM that caps queue depth, returns 429 with Retry-After, and cancels upstream generation when the client disconnects.",
+            steps: [
+              "Implement a bounded queue with a configurable limit and timeout",
+              "Propagate client disconnects to abort the upstream stream",
+              "Expose metrics: shed requests, queue depth, aborted streams",
+              "Run 50 abrupt disconnects and show KV cache usage returning to baseline",
+              "Publish the proxy with a chart of latency with and without shedding under overload",
+            ],
+            standout: "Graceful overload behaviour is what separates a demo from a service. The chart shows p95 staying within SLO while excess load is shed.",
+          },
         },
         {
           title: "Day 49 · Multi-LoRA serving",
@@ -815,6 +1031,18 @@ export const phase2: Phase = {
               d: "Load an adapter whose rank exceeds --max-lora-rank, or one trained on a different base model. Read the error, and add an adapter validation step that checks rank and base model before registering it.",
             },
           ],
+          assignment: {
+            title: "Multi-LoRA serving demo with two adapters",
+            brief: "Train or download two small LoRA adapters and serve both on one base model, measuring the cost of switching.",
+            steps: [
+              "Use two public adapters, or train a tiny one on a small dataset if time allows",
+              "Serve both via vLLM's LoRA support on one endpoint",
+              "Measure TTFT and tokens/s with mixed adapter traffic vs single adapter",
+              "Estimate the GPU cost saved vs one endpoint per adapter",
+              "Publish the setup and results with a note on adapter limits and memory",
+            ],
+            standout: "Per-customer fine-tunes on one GPU is a common enterprise ask. Showing the switching cost and $ saved makes it concrete.",
+          },
         },
         {
           title: "Day 50 · Embedding & reranker serving",
@@ -846,6 +1074,18 @@ export const phase2: Phase = {
               d: "Send chunks far longer than the model's max length and a batch above the configured token limit. Check whether the server truncates, rejects or OOMs, and set the client-side limits that match.",
             },
           ],
+          assignment: {
+            title: "Retrieval-serving benchmark: embed + rerank",
+            brief: "Benchmark an embedding model and a cross-encoder reranker on TEI or vLLM and publish throughput and p99 for a 50-document rerank.",
+            steps: [
+              "Serve one BGE/E5 embedding model and one reranker",
+              "Measure embeddings/s by batch size and the p99 latency of reranking 50 documents",
+              "Compare FP16 vs FP32 and CPU vs GPU for the reranker",
+              "Write a sizing rule: QPS → instances",
+              "Publish results with a chart and the sizing rule",
+            ],
+            standout: "Retrieval latency often dominates RAG response time. A measured p99 and a sizing rule show you optimise the whole pipeline, not just the LLM.",
+          },
         },
       ],
       mentalModels: [
@@ -967,6 +1207,18 @@ export const phase2: Phase = {
               d: "Run one backend from your laptop and another from an EC2 client in the region, then compare TTFT. Quantify how much the network path skews the result, and write the client-location rule into the spec.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: spec and README skeleton",
+            brief: "Start the month's flagship public repo, 'Bedrock vs SageMaker vs self-hosted', with the benchmark spec, workloads and SLOs written first.",
+            steps: [
+              "Create the repo layout: infra/, workloads/, harness/, results/, analysis/, docs/",
+              "Write the spec: three workloads, three traffic levels, SLOs and what counts as a fair comparison",
+              "Commit the workload generators with fixed seeds",
+              "Draft the README with the question the repo answers and the result table left empty",
+              "Publish the repo now, marked work in progress",
+            ],
+            standout: "Writing the method before the results is what makes a benchmark credible. Reviewers can see the comparison was fair by design.",
+          },
         },
         {
           title: "Day 52 · Automated GPU serving stack",
@@ -1002,6 +1254,18 @@ export const phase2: Phase = {
               d: "Point the target group health check at a path that answers before weights load (for example a sidecar). Send traffic during startup and see the errors, then fix it to use the engine's health endpoint with a long enough grace period.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: one-command GPU stack",
+            brief: "Add the infra/ folder to the flagship repo: one Terraform apply brings up the GPU node, engine, exporters and private ingress.",
+            steps: [
+              "Parameterise instance type, model and engine",
+              "Include the NVMe weight cache and exporters from Days 42–43",
+              "Add make up / make down targets and a cost-per-hour printout",
+              "Time apply-to-first-token",
+              "Commit with a short infra/README noting time to ready and hourly cost",
+            ],
+            standout: "Reproducibility is the point of the repo. A one-command stack with a stated hourly cost lets anyone check your numbers.",
+          },
         },
         {
           title: "Day 53 · Baseline benchmarks",
@@ -1029,6 +1293,18 @@ export const phase2: Phase = {
               d: "If repeats of the same run differ by more than ~10%, find out why: missing warm-up, Bedrock routing to other regions, a noisy client, or thermal throttling in DCGM. Fix the cause before trusting any comparison.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: baseline results dataset",
+            brief: "Run all three workloads on all three backends and commit the raw dataset and a first results table.",
+            steps: [
+              "Run the harness against self-hosted, SageMaker and Bedrock with the same workloads",
+              "Save raw JSONL plus a summary CSV per run with versions and timestamps",
+              "Generate the first charts: TTFT p95 and tokens/s per backend and workload",
+              "Fill the README table with baseline numbers",
+              "Commit results/ and tear down",
+            ],
+            standout: "Raw data in the repo lets others check every claim. That is rare in benchmark posts and gets noticed.",
+          },
         },
         {
           title: "Day 54 · Engine tuning iterations",
@@ -1058,6 +1334,18 @@ export const phase2: Phase = {
               d: "Set --gpu-memory-utilization to 0.98 and run the long-context workload at high concurrency. Look for CUDA OOM during peaks or startup failures, and record the safe ceiling for this GPU and model.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: tuning log",
+            brief: "Add a tuning log to the repo: three controlled experiments, each changing one knob, with measured effect.",
+            steps: [
+              "Pick three knobs: gpu-memory-utilization, max-num-seqs, and chunked prefill or quantization",
+              "Change one knob per run; keep everything else fixed",
+              "Record the delta in TTFT p95, ITL p95 and tokens/s",
+              "Write a short entry per experiment: hypothesis, result, explanation",
+              "Commit docs/tuning.md with a chart per knob",
+            ],
+            standout: "Showing why a knob moved the number, not just that it did, is what makes you credible as the person to tune a client's stack.",
+          },
         },
         {
           title: "Day 55 · Unit-cost calculator",
@@ -1091,6 +1379,18 @@ export const phase2: Phase = {
               d: "Recompute using peak throughput instead of throughput at SLO, and 100% utilisation. See how much cheaper self-hosting looks, and add a note to the README explaining why those inputs are misleading.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: unit-cost calculator",
+            brief: "Add a calculator to the repo that turns your benchmark numbers into $/1M input and output tokens at 30/60/85% utilization and finds crossover traffic.",
+            steps: [
+              "Load measured throughput from results/",
+              "Compute cost per 1M tokens per backend at each utilization",
+              "Find the requests/day where self-hosted beats Bedrock and SageMaker",
+              "Expose it as a notebook or small web page others can edit",
+              "Publish the crossover chart in the README and a LinkedIn post with the headline number",
+            ],
+            standout: "'Self-hosting pays off above X requests a day, on these measurements' is the single most useful sentence for a client. You'll have it with data behind it.",
+          },
         },
         {
           title: "Day 56 · Spot GPU resilience & fallback",
@@ -1122,6 +1422,18 @@ export const phase2: Phase = {
               d: "Repeat the termination with the drain handler disabled. Count failed and truncated streams in the client logs, which is the cost the handler prevents.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: Spot interruption drill",
+            brief: "Add a resilience chapter: simulate a Spot interruption and show the gateway falling back with zero failed requests.",
+            steps: [
+              "Handle the 2-minute interruption notice via IMDS polling or EventBridge",
+              "Drain the node and route to on-demand or Bedrock fallback",
+              "Run steady traffic during the drill and count failed requests",
+              "Measure recovery time and cost saved by Spot",
+              "Commit docs/spot-drill.md with a timeline chart",
+            ],
+            standout: "Spot GPUs cut cost a lot, but only if interruptions don't hit users. A drill with zero failed requests is strong proof.",
+          },
         },
         {
           title: "Day 57 · Inference security & supply chain",
@@ -1157,6 +1469,18 @@ export const phase2: Phase = {
               d: "From the serving node, try curl to a public URL and to the Hugging Face Hub. If either works, remove the route or security group rule, and confirm weight pulls still work through the S3 endpoint.",
             },
           ],
+          assignment: {
+            title: "Flagship repo: security checklist and audit",
+            brief: "Add a security checklist to the repo and pass it on your inference node, with evidence for each item.",
+            steps: [
+              "Check models load from safetensors only and pin revisions",
+              "Restrict egress with security groups; no public IP on the node",
+              "Require auth at the proxy; check request/response logging redacts content",
+              "Run a container scan and fix findings",
+              "Commit docs/security.md with each item marked and evidenced",
+            ],
+            standout: "Clients in regulated industries ask about this first. A checked list with evidence shows you ship inference safely, not just fast.",
+          },
         },
         {
           title: "Day 58 · Performance & FinOps whitepaper",
@@ -1188,6 +1512,18 @@ export const phase2: Phase = {
               d: "Delete the generated charts and rebuild them from raw data with the script. Any chart that differs or fails reveals a manual step to remove.",
             },
           ],
+          assignment: {
+            title: "Flagship whitepaper",
+            brief: "Write the repo's main write-up: method, results, KV cache maths, tuning lessons and cost crossover, with charts.",
+            steps: [
+              "Outline: question, method, results, why, cost, limitations",
+              "Pull charts from results/ and the cost calculator",
+              "Include the KV cache and capacity maths",
+              "List limitations honestly: one region, one model, specific versions",
+              "Publish on your portfolio and link it from the README",
+            ],
+            standout: "A long-form write-up with honest limitations reads as senior work and is something you can send to a hiring manager in one link.",
+          },
         },
         {
           title: "Day 59 · Clean-room reproduction review",
@@ -1215,6 +1551,18 @@ export const phase2: Phase = {
               d: "In a fresh account, the GPU launch will likely fail on quota. Make sure the README says which quota to request and that the error message your scripts print points to it.",
             },
           ],
+          assignment: {
+            title: "Clean-room reproduction by someone else",
+            brief: "Have the repo reproduced from scratch in a fresh AWS account or by a peer, and fix everything that breaks.",
+            steps: [
+              "Start from a clean machine and empty account (or ask a peer)",
+              "Follow only the README; log every snag",
+              "Fix docs and scripts until a full run and teardown work",
+              "Add a CI job that at least lints Terraform and runs the harness against a mock endpoint",
+              "Publish a 'Reproduce in 30 minutes' section with expected cost",
+            ],
+            standout: "Reproducible by others is the strongest signal a benchmark repo can carry. Most are not.",
+          },
         },
         {
           title: "Day 60 · GPU teardown & readiness audit",
@@ -1249,6 +1597,18 @@ export const phase2: Phase = {
               d: "Search all regions for resources tagged with your lab tag and for untagged EBS volumes and snapshots. Delete what Terraform missed, and fix the module so it won't leave them again.",
             },
           ],
+          assignment: {
+            title: "Month 2 retrospective and teardown proof",
+            brief: "Publish a short retrospective: what you measured, what surprised you, what it cost, and proof that everything is torn down.",
+            steps: [
+              "Check Cost Explorer and the console for GPUs, endpoints, EBS volumes and snapshots; screenshot zero active",
+              "Total the month's AWS spend and break it down by lab",
+              "List three findings that surprised you, with the numbers",
+              "Tag a v1.0 release of the flagship repo",
+              "Publish the retrospective and a LinkedIn post linking the repo",
+            ],
+            standout: "Stating what the whole month of experiments cost shows cost discipline, which is the trait clients worry about most.",
+          },
         },
       ],
       mentalModels: [

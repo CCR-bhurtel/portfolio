@@ -71,6 +71,20 @@ export const phase1: Phase = {
               d: "Remove the signal handler and set TimeoutStopSec=10. Stop the service mid-stream and read `journalctl -u <unit>` to see the SIGKILL after the timeout and the broken client streams. Note the exit status systemd records.",
             },
           ],
+          assignment: {
+            title: "graceful-drain: a SIGTERM drain test harness",
+            brief:
+              "Build a small open-source tool that starts a streaming HTTP service, opens N live SSE streams, sends SIGTERM, and reports how many streams finished cleanly versus were cut. It must work against any service given a start command and a URL.",
+            steps: [
+              "Write a reference Python or Node service that streams tokens over SSE and drains on SIGTERM: stop accepting, finish in-flight streams, exit within a deadline",
+              "Write the harness: launch the service, open 50 concurrent streams, send SIGTERM mid-stream, record per-stream completion and the time to exit",
+              "Run it against a naive version (no handler) and your draining version, under systemd with TimeoutStopSec set",
+              "Add a results table: streams completed, streams cut, exit time, and what happens when the drain exceeds the deadline (SIGKILL)",
+              "Publish the repo with a README that shows the before/after table and the systemd unit you used",
+            ],
+            standout:
+              "Most candidates can say 'graceful shutdown'; few can show 50 of 50 streams surviving a deploy signal, and a tool that tests anyone's service for it.",
+          },
         },
         {
           title: "Day 2 · Memory, page cache & the OOM killer",
@@ -128,6 +142,20 @@ export const phase1: Phase = {
               d: "Set MemoryMax low and `cat` a multi-GB file to /dev/null inside the cgroup while your service runs. Watch memory.current and memory.stat (file vs anon) to see page cache being reclaimed, and confirm whether anything gets OOM-killed.",
             },
           ],
+          assignment: {
+            title: "OOM post-mortem: reproduce and explain a cgroup kill",
+            brief:
+              "Reproduce a memory-limit kill inside a cgroup v2 slice, capture every signal the kernel leaves, and write it up as a real post-mortem. The point is reading the evidence, not just causing the crash.",
+            steps: [
+              "Run a Python process that grows RSS inside a systemd scope with MemoryMax set, and a second process with a different oom_score_adj",
+              "Capture dmesg/journalctl OOM lines, memory.events counters, /proc/<pid>/status and vmstat output before and during the kill",
+              "Show which process the kernel chose and why, then change oom_score_adj and memory.high and show the change in behaviour",
+              "Repeat once with page cache pressure (read a large file) to show cache being reclaimed before anonymous memory is killed",
+              "Publish a one-page post-mortem in your notes repo: timeline, annotated log lines, root cause, and the settings you would ship",
+            ],
+            standout:
+              "GPU inference servers die from host OOM more often than people admit; an annotated kill log shows you can debug it from evidence, the way on-call work actually happens.",
+          },
         },
         {
           title: "Day 3 · TCP, TLS 1.3, HTTP/2 & SSE",
@@ -170,7 +198,7 @@ export const phase1: Phase = {
               t: "SSE framing",
               d: "Server-Sent Events use Content-Type: text/event-stream; each event is `data:` lines followed by a blank line. OpenAI-style APIs send one JSON chunk per event and finish with `data: [DONE]`.",
               example:
-                "HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nX-Accel-Buffering: no\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n",
+                'HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nX-Accel-Buffering: no\n\ndata: {"choices":[{"delta":{"content":"Hel"}}]}\n\ndata: {"choices":[{"delta":{"content":"lo"}}]}\n\ndata: [DONE]\n',
             },
             {
               t: "Lab: capture a TLS + SSE stream",
@@ -181,6 +209,20 @@ export const phase1: Phase = {
               d: "Set the server backlog and somaxconn very low, then open hundreds of connections at once with a load tool. Watch ListenOverflows climb in nstat and see client-side connection resets or timeouts; restore the values and confirm the counters stop rising.",
             },
           ],
+          assignment: {
+            title: "Annotated packet capture of one LLM token stream",
+            brief:
+              "Capture a full TLS 1.3 SSE request from TCP handshake to last token and turn it into an annotated timing diagram. Measure where the first-byte time actually goes.",
+            steps: [
+              "Stream from a local or hosted OpenAI-compatible endpoint with curl, capturing with tcpdump and exporting TLS keys via SSLKEYLOGFILE",
+              "Open it in Wireshark and mark TCP SYN, TLS ClientHello/ServerHello, ALPN result, request, first data frame and stream end",
+              "Measure handshake time, time to first byte and inter-chunk gaps; repeat with a reused keep-alive connection and compare",
+              "Draw a sequence diagram with the measured milliseconds on each arrow",
+              "Publish the diagram and a short post 'Where the first 300 ms of an LLM request go' with your real numbers",
+            ],
+            standout:
+              "It shows you can separate network cost from model cost in TTFT, which is the first question in any latency escalation.",
+          },
         },
         {
           title: "Day 4 · VPC, subnets, routing & NAT",
@@ -228,6 +270,20 @@ export const phase1: Phase = {
               d: "Remove the 0.0.0.0/0 route from one private subnet's route table and try `curl https://example.com` from an instance there. Confirm the timeout, find the REJECT or missing entries in Flow Logs, and restore the route.",
             },
           ],
+          assignment: {
+            title: "NAT cost calculator for model-weight traffic",
+            brief:
+              "Build a small calculator (CLI or one-page web tool) that estimates monthly NAT Gateway, endpoint and data transfer cost for a given VPC layout and traffic profile. Pair it with a reusable 3-AZ VPC Terraform layout.",
+            steps: [
+              "Write the 3-AZ public/private/isolated CIDR plan and a Terraform layout for it, with one NAT per AZ as a variable",
+              "Write the calculator: inputs are AZ count, GB/month through NAT, GB to S3, and whether gateway endpoints exist; output is hourly plus per-GB cost",
+              "Load current us-east-1 prices from a config file you date-stamp, so the numbers can be updated",
+              "Run three scenarios: 10 TB/month of weights through NAT, the same with an S3 gateway endpoint, and a single shared NAT",
+              "Publish the repo with the scenario table in the README and a note on the cross-AZ trade-off of a single NAT",
+            ],
+            standout:
+              "Teams get surprised by NAT bills; a tool that shows the monthly saving of one endpoint in dollars is the kind of thing a CTO forwards to their team.",
+          },
         },
         {
           title: "Day 5 · VPC endpoints & PrivateLink",
@@ -273,6 +329,20 @@ export const phase1: Phase = {
               d: "Disable private DNS on the ECR interface endpoint and retry the image pull from the isolated subnet. Diagnose with `dig` (public IPs returned) and the pull timeout, then re-enable it.",
             },
           ],
+          assignment: {
+            title: "Terraform module: private endpoints bundle",
+            brief:
+              "Package the S3 gateway endpoint plus ECR, STS, Secrets Manager, CloudWatch Logs and Bedrock interface endpoints into one reusable Terraform module with sane security groups. Prove traffic stays private.",
+            steps: [
+              "Write the module with a variable list of interface services, one shared security group, and private DNS enabled",
+              "Add an endpoint policy option for S3 that restricts access to named buckets",
+              "Deploy into your Day 4 VPC with no NAT, then pull an image from ECR and an object from S3 from a private instance",
+              "Prove it with dig (private IPs) and VPC Flow Logs, and note the hourly cost per interface endpoint per AZ",
+              "Publish the module with a usage example, an architecture diagram and the cost-per-endpoint table in the README",
+            ],
+            standout:
+              "A working 'no NAT' private subnet that can still pull images and call Bedrock is a common enterprise requirement; a module that does it on day one is directly reusable for clients.",
+          },
         },
         {
           title: "Day 6 · ALB vs NLB & reverse proxies",
@@ -299,7 +369,7 @@ export const phase1: Phase = {
               t: "Nginx buffering and SSE",
               d: "By default Nginx buffers upstream responses, which holds tokens back. Turn buffering off for streaming routes and raise the read timeout.",
               example:
-                "location /v1/ {\n  proxy_pass http://app;\n  proxy_http_version 1.1;\n  proxy_set_header Connection \"\";\n  proxy_buffering off;\n  proxy_cache off;\n  proxy_read_timeout 600s;\n  # or let the app send: X-Accel-Buffering: no\n}",
+                'location /v1/ {\n  proxy_pass http://app;\n  proxy_http_version 1.1;\n  proxy_set_header Connection "";\n  proxy_buffering off;\n  proxy_cache off;\n  proxy_read_timeout 600s;\n  # or let the app send: X-Accel-Buffering: no\n}',
             },
             {
               t: "Envoy upstream settings",
@@ -318,6 +388,20 @@ export const phase1: Phase = {
               d: "Turn proxy_buffering back on and lower the ALB idle timeout to 10 s. Show the burst-at-end behaviour, then a 504 from the ALB on a slow stream; read the ALB access logs (elb_status_code, target_processing_time) to identify which layer closed the connection.",
             },
           ],
+          assignment: {
+            title: "SSE-through-proxies test matrix",
+            brief:
+              "Test token streaming through every common proxy setup and publish which configurations buffer, time out or break. Measure delivery gaps, not just whether it works.",
+            steps: [
+              "Stand up a streaming backend that emits one token every 200 ms for 3 minutes",
+              "Put it behind: Nginx default, Nginx with proxy_buffering off, ALB with default idle timeout, ALB with a raised timeout, and NLB",
+              "Record for each the gap between token emission and client receipt, and whether the stream survived the full 3 minutes",
+              "Add a heartbeat comment line every 15 seconds and rerun the configs that failed",
+              "Publish the matrix as a README table plus the exact Nginx and ALB settings that work",
+            ],
+            standout:
+              "Buffered or dropped streams are one of the most common LLM production bugs; a measured matrix proves you have seen and fixed it, not just read about it.",
+          },
         },
         {
           title: "Day 7 · IAM evaluation, STS & OIDC",
@@ -364,6 +448,20 @@ export const phase1: Phase = {
               d: "Add an explicit Deny for s3:PutObject in the boundary while the identity policy still allows it. Run the workflow, read the AccessDenied message and the CloudTrail event, and explain which layer denied the call.",
             },
           ],
+          assignment: {
+            title: "Keyless deploy template: GitHub OIDC to AWS",
+            brief:
+              "Create a public template repo that deploys to AWS from GitHub Actions with no stored keys, scoped to one repo and branch, with a permissions boundary on the role.",
+            steps: [
+              "Terraform the OIDC provider, a deploy role with a trust policy restricted by sub to repo:<owner>/<repo>:ref:refs/heads/main, and a permissions boundary",
+              "Write a workflow that assumes the role and runs aws sts get-caller-identity plus a terraform plan",
+              "Prove the negatives: a run from another branch or a fork is denied, and an action outside the boundary is denied",
+              "Capture the CloudTrail AssumeRoleWithWebIdentity event and annotate its fields",
+              "Publish the template with a README section 'What this blocks', listing each denied case with its error",
+            ],
+            standout:
+              "Showing the denied cases, not just the happy path, signals real IAM understanding; long-lived CI keys are a finding in almost every security review.",
+          },
         },
         {
           title: "Day 8 · KMS envelope encryption & secrets",
@@ -410,6 +508,20 @@ export const phase1: Phase = {
               d: "Remove kms:Decrypt from the reader role and fetch an object. Note that the error says AccessDenied from S3 while the cause is KMS; find the Decrypt failure in CloudTrail to confirm.",
             },
           ],
+          assignment: {
+            title: "Envelope encryption demo with a decrypt audit",
+            brief:
+              "Write a short script that does envelope encryption by hand with KMS (GenerateDataKey, encrypt locally, store the wrapped key) and a matching IAM setup where only one role can decrypt. Show the audit trail.",
+            steps: [
+              "Terraform a customer managed key with a key policy, and a bucket using SSE-KMS with bucket keys enabled",
+              "Write the script: generate a data key, encrypt a file with AES-GCM, store ciphertext plus wrapped key, then decrypt",
+              "Add a kms:ViaService or encryption-context condition so decrypt only works for the intended service and context",
+              "Show a denied decrypt from a second role and find both the allowed and denied calls in CloudTrail",
+              "Publish a short write-up with a diagram of the key hierarchy and the CloudTrail evidence",
+            ],
+            standout:
+              "Regulated clients ask 'who can read the model logs?'; answering with a working key policy and an audit trail is far stronger than naming services.",
+          },
         },
         {
           title: "Day 9 · S3, EBS gp3 & FSx throughput",
@@ -456,6 +568,20 @@ export const phase1: Phase = {
               d: "Repeat the download on a small instance type with 'up to' network bandwidth until the burst credits run out. Graph throughput over time in CloudWatch (NetworkIn) and document where the limit came from.",
             },
           ],
+          assignment: {
+            title: "Model-weight load benchmark: S3 to GPU-ready disk",
+            brief:
+              "Benchmark how long it takes to get a 15–20 GB model checkpoint from S3 onto local disk and read it, across tools and volume settings. Publish the numbers as a reproducible script.",
+            steps: [
+              "Upload a public safetensors checkpoint to S3 in your region",
+              "Time aws s3 cp, s5cmd with high concurrency, and a multipart range-GET script on the same instance type",
+              "Write to gp3 at 3,000 IOPS / 125 MB/s, then at raised IOPS and throughput, and to instance-store NVMe if available",
+              "Time a cold sequential read of the files (drop caches first) for each volume configuration",
+              "Publish a results table and chart with instance type, region and date, plus the script so others can rerun it",
+            ],
+            standout:
+              "Cold start is a real cost in GPU autoscaling; a chart that shows the minutes saved by one gp3 setting is concrete, reusable evidence.",
+          },
         },
         {
           title: "Day 10 · Containers & hardened images",
@@ -478,7 +604,7 @@ export const phase1: Phase = {
               t: "BuildKit and multi-stage builds",
               d: "Build in a full image, copy only the result into a minimal runtime image. BuildKit cache mounts keep package caches between builds without baking them into layers.",
               example:
-                "# syntax=docker/dockerfile:1\nFROM python:3.12-slim AS build\nRUN --mount=type=cache,target=/root/.cache/pip \\\n    pip install --prefix=/install -r requirements.txt\nCOPY app/ /app\n\nFROM gcr.io/distroless/python3-debian12:nonroot\nCOPY --from=build /install /usr/local\nCOPY --from=build /app /app\nWORKDIR /app\nUSER nonroot\nENTRYPOINT [\"python\", \"-m\", \"server\"]",
+                '# syntax=docker/dockerfile:1\nFROM python:3.12-slim AS build\nRUN --mount=type=cache,target=/root/.cache/pip \\\n    pip install --prefix=/install -r requirements.txt\nCOPY app/ /app\n\nFROM gcr.io/distroless/python3-debian12:nonroot\nCOPY --from=build /install /usr/local\nCOPY --from=build /app /app\nWORKDIR /app\nUSER nonroot\nENTRYPOINT ["python", "-m", "server"]',
             },
             {
               t: "Distroless and non-root",
@@ -500,6 +626,20 @@ export const phase1: Phase = {
               d: "Run the image with `docker run --memory=128m` and drive it until it is OOM-killed. Find the evidence in `docker inspect` (OOMKilled: true), exit code 137, and the container's memory.events file.",
             },
           ],
+          assignment: {
+            title: "From 1 GB to under 80 MB: a hardened image write-up",
+            brief:
+              "Take a typical Python inference-gateway image, shrink and harden it step by step, and record the size and CVE count after each change.",
+            steps: [
+              "Start from a naive python:3.x Dockerfile for a FastAPI service and record size and Trivy findings",
+              "Apply multi-stage build, BuildKit cache mounts, a slim or distroless runtime and a non-root user, measuring after each step",
+              "Inspect the layers with dive and the namespaces of the running container with lsns",
+              "Push to ECR with scan-on-push and a lifecycle policy, and show the final scan result",
+              "Publish a table of size, build time and CVE count per step, with the final Dockerfile, in a repo and a short post",
+            ],
+            standout:
+              "A step-by-step table showing size and critical CVEs going down is easy for a reviewer to verify and maps directly to supply-chain requirements.",
+          },
         },
       ],
       mentalModels: [
@@ -616,12 +756,14 @@ export const phase1: Phase = {
             {
               t: "moved and removed blocks",
               d: "A moved block tells Terraform a resource was renamed or moved into a module, so it updates state instead of destroying and recreating. A removed block drops a resource from state without destroying it.",
-              example: 'moved {\n  from = aws_s3_bucket.logs\n  to   = module.logging.aws_s3_bucket.this\n}',
+              example:
+                "moved {\n  from = aws_s3_bucket.logs\n  to   = module.logging.aws_s3_bucket.this\n}",
             },
             {
               t: "import blocks",
               d: "Bring an existing resource under management declaratively; `terraform plan -generate-config-out=generated.tf` can draft the configuration for you to clean up.",
-              example: 'import {\n  to = aws_s3_bucket.weights\n  id = "acme-model-weights"\n}',
+              example:
+                'import {\n  to = aws_s3_bucket.weights\n  id = "acme-model-weights"\n}',
             },
             {
               t: "Lab: remote state and clean import",
@@ -632,6 +774,20 @@ export const phase1: Phase = {
               d: "Run two `terraform apply` commands against the same state at once. Read the lock error, find the lock file in S3, and practise `terraform force-unlock` only after confirming no apply is running.",
             },
           ],
+          assignment: {
+            title: "State surgery playbook with recorded runs",
+            brief:
+              "Write a playbook for the five state operations teams fear most, each demonstrated on a throwaway stack with the exact commands and plan output.",
+            steps: [
+              "Set up an encrypted S3 backend with use_lockfile = true and show a lock conflict from two concurrent applies",
+              "Demonstrate: import an existing bucket with an import block, rename a resource with a moved block, and remove a resource from state without destroying it",
+              "Demonstrate create_before_destroy and prevent_destroy blocking a destructive change",
+              "Recover from a deliberately corrupted state using S3 versioning",
+              "Publish the playbook as a repo with each case's commands and the plan output showing 'no changes' where it should",
+            ],
+            standout:
+              "Being calm with state is a senior signal; plan outputs proving zero-diff imports and refactors show it better than any claim on a resume.",
+          },
         },
         {
           title: "Day 12 · Terraform modules & environments",
@@ -671,6 +827,20 @@ export const phase1: Phase = {
               d: "Create three subnets with count, remove the first item from the list and read the plan (destroy and recreate). Refactor to for_each with moved blocks and confirm the plan shows no replacement.",
             },
           ],
+          assignment: {
+            title: "Publish a versioned VPC + IAM module pair",
+            brief:
+              "Turn your network and IAM code into versioned modules with input validation, examples and automated tests, ready for someone else to consume.",
+            steps: [
+              "Split the code into modules/vpc and modules/iam-deploy-role with typed variables and validation blocks",
+              "Add examples/dev and examples/prod that differ only in inputs, each with its own backend",
+              "Write terraform test files that assert subnet counts, tags and that no security group allows 0.0.0.0/0 ingress",
+              "Tag v0.1.0 and generate input/output docs with terraform-docs",
+              "Publish the repo with the docs, examples and a CHANGELOG",
+            ],
+            standout:
+              "Tested, versioned modules show you design for other engineers, which is what platform roles are hired for.",
+          },
         },
         {
           title: "Day 13 · OpenTofu, Terragrunt & policy checks",
@@ -712,6 +882,20 @@ export const phase1: Phase = {
               d: "Change a security group rule in the console, run the scheduled-plan command and read the drift. Decide whether to revert it with apply or add it to code, and record the decision.",
             },
           ],
+          assignment: {
+            title: "Policy-as-code gate with zero open findings",
+            brief:
+              "Add Checkov (or tfsec/Trivy config) to your Terraform repo as a CI gate, fix every finding, and document each suppression you keep.",
+            steps: [
+              "Run checkov on your modules and record the initial findings by severity",
+              "Fix each one, or add an inline suppression with a written reason",
+              "Add a scheduled drift-detection workflow that runs plan and fails if it is not empty",
+              "Try OpenTofu state encryption on one stack and note what changes in your workflow",
+              "Publish a before/after table of findings and a short note on the suppressions you accepted and why",
+            ],
+            standout:
+              "A repo that goes from N findings to zero with justified exceptions shows security judgement, not just tool use.",
+          },
         },
         {
           title: "Day 14 · ECS on Fargate vs EC2",
@@ -755,6 +939,20 @@ export const phase1: Phase = {
               d: "Move the S3 permission from the task role to the execution role and call S3 from the app. Read the error and the role ARN in CloudTrail to confirm which role the code used.",
             },
           ],
+          assignment: {
+            title: "Fargate vs EC2 capacity cost and density comparison",
+            brief:
+              "Deploy the same API + Redis service on Fargate and on an EC2 capacity provider, then compare cost per month and task density at the same load.",
+            steps: [
+              "Write task definitions with separate task and execution roles, and Service Connect between API and Redis",
+              "Deploy once on Fargate (and Fargate Spot) and once on an EC2 capacity provider with awsvpc networking",
+              "Note ENI limits per instance type and how many tasks fit per host",
+              "Run the same small load test on both and record p95 latency and monthly cost at current prices",
+              "Publish the comparison table and the Terraform for both setups",
+            ],
+            standout:
+              "'Fargate or EC2?' is a question every team asks; answering it with your own cost and density numbers is consulting-grade evidence.",
+          },
         },
         {
           title: "Day 15 · Blue/green & canary deploys",
@@ -790,6 +988,20 @@ export const phase1: Phase = {
               d: "Ship a version that returns 500 on 20% of requests. Confirm the alarm fires during the 10% step and the deployment rolls back on its own; note the time from bad deploy to full rollback.",
             },
           ],
+          assignment: {
+            title: "Canary rollback demo recorded end to end",
+            brief:
+              "Run a 10% → 50% → 100% canary on ALB weighted target groups, inject a 5xx spike, and record the automatic rollback with timestamps.",
+            steps: [
+              "Set up two target groups and a CloudWatch alarm on target 5xx rate",
+              "Wire the shift with CodeDeploy or ECS native blue/green, with the alarm as a rollback trigger",
+              "Deploy a version that returns 5xx on 20% of requests while a load generator runs",
+              "Record the timeline: shift start, alarm state change, rollback complete, and failed requests seen by users",
+              "Publish a short screen recording or annotated timeline plus the config in the repo",
+            ],
+            standout:
+              "Showing the number of user-visible errors during a bad deploy, and how quickly it reverted, is exactly how SRE managers judge delivery systems.",
+          },
         },
         {
           title: "Day 16 · CI/CD with GitHub Actions",
@@ -827,6 +1039,20 @@ export const phase1: Phase = {
               d: "Break the health endpoint in a commit and merge it. Confirm the pipeline stops after staging, prod is untouched, and the failure is obvious from the run summary.",
             },
           ],
+          assignment: {
+            title: "Reusable CI/CD workflow for ECS",
+            brief:
+              "Build a GitHub Actions pipeline you can reuse across services: checks, tests, Terraform plan comment, multi-arch build, deploy, smoke test.",
+            steps: [
+              "Write a reusable workflow (workflow_call) with lint, typecheck and tests as the first job",
+              "Post the terraform plan as a PR comment and require it before merge",
+              "Build multi-arch images with Buildx and cache, push to ECR via OIDC, and scan them",
+              "Deploy to staging, run a smoke test that checks a streaming endpoint, then promote",
+              "Publish the workflow with a diagram of the stages and the total pipeline time",
+            ],
+            standout:
+              "A reusable pipeline with plan comments and a streaming smoke test shows you think about the team's delivery, not just your own deploys.",
+          },
         },
         {
           title: "Day 17 · EventBridge, SQS, SNS & Lambda",
@@ -836,7 +1062,9 @@ export const phase1: Phase = {
             {
               t: "SQS standard vs FIFO",
               d: "Standard queues offer near-unlimited throughput with at-least-once delivery and best-effort ordering. FIFO queues give ordering within a message group and deduplication, with lower throughput limits.",
-              sub: ["Design consumers to be idempotent either way: duplicates happen"],
+              sub: [
+                "Design consumers to be idempotent either way: duplicates happen",
+              ],
             },
             {
               t: "Visibility timeout",
@@ -863,6 +1091,20 @@ export const phase1: Phase = {
               d: "Send a malformed message that always crashes the worker. Watch it retry, land in the DLQ and trigger the alarm while other jobs keep flowing, then fix the worker and redrive it.",
             },
           ],
+          assignment: {
+            title: "Poison-message lab for an async LLM job queue",
+            brief:
+              "Build an async pipeline (API → SQS → worker → DLQ) for long LLM jobs, then test it against malformed, slow and duplicate messages.",
+            steps: [
+              "Build the queue with a DLQ, a maxReceiveCount, and a visibility timeout longer than the worst job",
+              "Make the worker idempotent with a job id stored in DynamoDB",
+              "Send malformed, slow (longer than visibility timeout) and duplicate messages and record what happens to each",
+              "Add a DLQ depth alarm and a redrive script",
+              "Publish a table of each failure case, the outcome and the fix, with the code",
+            ],
+            standout:
+              "Duplicate processing of a paid LLM job costs real money; proving idempotency and DLQ handling under bad input is a mature backend signal.",
+          },
         },
         {
           title: "Day 18 · Structured logs & Logs Insights",
@@ -902,6 +1144,20 @@ export const phase1: Phase = {
               d: "Log a request body containing a fake email and phone number. Find it with a query, then add redaction in the logger and a CloudWatch data protection policy, and show the next event is masked.",
             },
           ],
+          assignment: {
+            title: "Logs Insights query pack for API and LLM services",
+            brief:
+              "Write and publish a set of Logs Insights queries every API team needs, built on canonical JSON logs with PII scrubbed.",
+            steps: [
+              "Emit one canonical JSON line per request: request id, tenant, route, status, duration, tokens in/out",
+              "Add a scrubber that removes emails, phone numbers and keys before logging, with tests",
+              "Write queries: error breakdown by route, top 10 slowest endpoints, p95 per tenant, token use per tenant",
+              "Save them as CloudWatch saved queries via Terraform",
+              "Publish the query pack with sample output screenshots and the log schema",
+            ],
+            standout:
+              "A ready-to-use query pack plus a tested PII scrubber is something teams can adopt the same day, which is a strong portfolio piece.",
+          },
         },
         {
           title: "Day 19 · OpenTelemetry metrics & Grafana",
@@ -911,7 +1167,9 @@ export const phase1: Phase = {
             {
               t: "Metric types",
               d: "Counters only go up (requests, tokens); gauges go up and down (queue depth, memory); histograms bucket observations so you can compute percentiles (latency, TTFT).",
-              sub: ["Percentiles can't be averaged across instances; aggregate histograms, then compute the percentile"],
+              sub: [
+                "Percentiles can't be averaged across instances; aggregate histograms, then compute the percentile",
+              ],
             },
             {
               t: "Pull vs push",
@@ -938,6 +1196,20 @@ export const phase1: Phase = {
               d: "Add request_id as a metric label and send traffic. Watch active series climb in AMP and the cost metric grow, then remove the label and record how you would detect this automatically.",
             },
           ],
+          assignment: {
+            title: "RED dashboard as code with a cardinality budget",
+            brief:
+              "Instrument a service with OpenTelemetry metrics, ship them through ADOT to Prometheus, and define the Grafana dashboard as code. Keep label cardinality under an explicit budget.",
+            steps: [
+              "Instrument rate, errors and duration as histograms with a small fixed label set",
+              "Run the ADOT collector and send metrics to Amazon Managed Prometheus or a local Prometheus",
+              "Build the Grafana RED dashboard and export it as JSON in the repo",
+              "Add a deliberately bad label (user id) and show the series count explode, then remove it",
+              "Publish the dashboard JSON, a screenshot and a note on your cardinality budget",
+            ],
+            standout:
+              "Cardinality explosions are a costly, common mistake; demonstrating one and the guardrail you set shows real observability experience.",
+          },
         },
         {
           title: "Day 20 · Distributed tracing & runbooks",
@@ -947,7 +1219,8 @@ export const phase1: Phase = {
             {
               t: "W3C traceparent",
               d: "The traceparent header carries a trace ID, the parent span ID and flags across HTTP calls. Message queues need the context copied into message attributes so the consumer can continue the trace.",
-              example: "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+              example:
+                "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
             },
             {
               t: "Spans and attributes",
@@ -979,6 +1252,20 @@ export const phase1: Phase = {
               d: "Stop copying trace context into the SQS message. Show the trace splitting into two unrelated traces, then use the request ID in logs to reconnect them and fix propagation.",
             },
           ],
+          assignment: {
+            title: "Trace-driven incident runbook",
+            brief:
+              "Trace one async request across three services with W3C traceparent, then write SEV-1 and SEV-2 runbooks that start from that trace.",
+            steps: [
+              "Propagate traceparent through HTTP and through SQS message attributes",
+              "View the end-to-end trace in X-Ray or Tempo and mark the slowest span",
+              "Inject a slow dependency and show how the trace points at it",
+              "Write runbooks: detection, first five checks, mitigation, escalation and communication template",
+              "Publish the runbooks plus the trace screenshots in your notes repo",
+            ],
+            standout:
+              "Runbooks tied to real traces show you can run production, not just build it, which is what on-call hiring panels look for.",
+          },
         },
       ],
       mentalModels: [
@@ -1101,6 +1388,20 @@ export const phase1: Phase = {
               d: "Walk your design assuming one AZ fails entirely. List every component that loses capacity or state, and change the design where a single AZ failure would cause an outage.",
             },
           ],
+          assignment: {
+            title: "Capstone repo v0: design doc, threat model, cost",
+            brief:
+              "Start the Month 1 capstone repo with the design document that the next nine days will build. Everything after this commits into the same repo.",
+            steps: [
+              "Create the repo with folders for terraform/, services/, docs/ and runbooks/",
+              "Write the design doc: requirements, architecture diagram, key decisions with alternatives",
+              "Add a STRIDE threat model for the ingress, data and identity paths",
+              "Add a cost estimate per component with assumptions written down",
+              "Publish v0 with the README linking to the design doc",
+            ],
+            standout:
+              "Starting with a written design and cost estimate shows the way senior engineers work, and gives reviewers context for everything that follows.",
+          },
         },
         {
           title: "Day 22 · Network, security & identity layer",
@@ -1132,6 +1433,20 @@ export const phase1: Phase = {
               d: "Add 0.0.0.0/0 on port 6379 to the data security group in a PR. Confirm checkov blocks it in CI, and write how you would detect it if someone did it in the console (AWS Config rule or Security Hub control).",
             },
           ],
+          assignment: {
+            title: "Capstone: foundation stack with an exposure check",
+            brief:
+              "Add the network, security and identity layer to the capstone repo, plus an automated check that nothing in the backend has a public IP.",
+            steps: [
+              "Compose your VPC, endpoints, KMS and IAM modules into the foundation stack",
+              "Add WAF rules for rate limiting and common attacks on the ALB",
+              "Write a script or test that fails if any ENI in backend subnets has a public IP or any security group allows 0.0.0.0/0 on non-ALB ports",
+              "Run it in CI after apply",
+              "Commit and note the result in the README's security section",
+            ],
+            standout:
+              "An automated exposure check, not just a claim of 'private subnets', is the kind of guardrail reviewers trust.",
+          },
         },
         {
           title: "Day 23 · Data, cache & queue layer",
@@ -1163,6 +1478,20 @@ export const phase1: Phase = {
               d: "Try connecting to Redis without TLS and to RDS with sslmode=disable (after setting rds.force_ssl). Confirm both are rejected and document the error messages.",
             },
           ],
+          assignment: {
+            title: "Capstone: data layer with a TLS verification script",
+            brief:
+              "Add DynamoDB or RDS, ElastiCache and SQS to the capstone, with secrets wired through Secrets Manager and TLS enforced on every connection.",
+            steps: [
+              "Provision the stateful services with encryption at rest and in-transit encryption required",
+              "Write connection strings and credentials to Secrets Manager or SSM from Terraform outputs",
+              "Write a verification script that connects from a private task and proves TLS on each service (and that plaintext fails)",
+              "Add the script to the CI smoke test",
+              "Commit and document the data layer in the README with the verification output",
+            ],
+            standout:
+              "Proving that plaintext connections fail is stronger evidence than a config flag, and it maps to compliance questions directly.",
+          },
         },
         {
           title: "Day 24 · App & worker tiers on ECS",
@@ -1194,6 +1523,20 @@ export const phase1: Phase = {
               d: "Point the ALB health check at a path that returns 404. Watch targets go unhealthy, the circuit breaker roll back, and read the ECS service events that explain it.",
             },
           ],
+          assignment: {
+            title: "Capstone: app and worker tiers with streaming smoke tests",
+            brief:
+              "Deploy the API and async worker to ECS behind the ALB, and add smoke tests that check both a normal request and a long streaming response.",
+            steps: [
+              "Build and push both images with your hardened Dockerfile pattern",
+              "Deploy with health checks, autoscaling on request count and queue depth, and deregistration delay tuned for streams",
+              "Write smoke tests: a JSON request, a 2-minute SSE stream, and an enqueue-and-poll job",
+              "Run them after every deploy",
+              "Commit and add a 'How to verify' section to the README",
+            ],
+            standout:
+              "A smoke test that checks a long stream catches the timeout bugs that ordinary health checks miss.",
+          },
         },
         {
           title: "Day 25 · Full CI/CD & automated rollback",
@@ -1225,6 +1568,20 @@ export const phase1: Phase = {
               d: "Pin an old base image with known CVEs and open a PR. Confirm the scan gate fails it with a clear message.",
             },
           ],
+          assignment: {
+            title: "Capstone: deploy and rollback recorded in CI",
+            brief:
+              "Wire the full pipeline into the capstone and record one good deploy and one automatic rollback, both visible in CI logs.",
+            steps: [
+              "Connect PR plan comments, image scan gates and the canary deploy",
+              "Make a good change and record the CI run from PR to production",
+              "Make a bad change that raises 5xx and record the automatic rollback",
+              "Link both CI runs from the README",
+              "Commit and write a short note on time to deploy and time to roll back",
+            ],
+            standout:
+              "Linked CI runs are verifiable evidence; a reviewer can click through instead of trusting a description.",
+          },
         },
         {
           title: "Day 26 · Telemetry, SLOs & FinOps alerts",
@@ -1262,6 +1619,20 @@ export const phase1: Phase = {
               d: "Create a naive alarm on p95 > 500 ms over 1 minute and run spiky traffic. Count how often it fires compared with the burn-rate alarm, and note which you would want paging you at night.",
             },
           ],
+          assignment: {
+            title: "Capstone: SLOs, burn-rate alerts and a budget alarm",
+            brief:
+              "Define SLOs for the capstone API, add multi-window burn-rate alerts and an AWS Budgets alarm, and prove each alert fires.",
+            steps: [
+              "Write SLOs for availability and p95 latency, with the error budget per 30 days",
+              "Add fast and slow burn-rate alerts and route them to Slack or email",
+              "Add an AWS Budgets alert and Cost Anomaly Detection",
+              "Trigger a latency breach and a low budget threshold, and screenshot the alert deliveries",
+              "Commit the SLO doc and alert config, and add the screenshots to the README",
+            ],
+            standout:
+              "Burn-rate alerting from the SRE workbook, actually wired and tested, is a clear step above 'I set up CloudWatch alarms'.",
+          },
         },
         {
           title: "Day 27 · Chaos & failure injection",
@@ -1293,6 +1664,20 @@ export const phase1: Phase = {
               d: "Remove backoff from the API's database client and slow the database. Watch connection counts and latency explode, then restore jittered backoff and compare the graphs.",
             },
           ],
+          assignment: {
+            title: "Capstone: chaos report with recovery times",
+            brief:
+              "Run four failure experiments against the capstone and publish a report with what users saw and how long recovery took.",
+            steps: [
+              "Kill tasks mid-stream, limit Redis connections, slow the database and flood SQS with malformed messages",
+              "For each, record user-visible errors, alerts fired, and time to recovery",
+              "Fix at least one weakness you find and rerun that experiment",
+              "Use AWS Fault Injection Service for at least one experiment, as an experiment template in Terraform",
+              "Commit a chaos report to docs/ with a results table",
+            ],
+            standout:
+              "A report that includes a weakness you found and fixed shows honesty and depth; reviewers trust it more than a clean sheet.",
+          },
         },
         {
           title: "Day 28 · Load testing & right-sizing",
@@ -1330,6 +1715,20 @@ export const phase1: Phase = {
               d: "Run a spike test with the default scaling cooldowns and observe errors before new tasks are ready. Tune the target and cooldowns, or keep more minimum capacity, and quantify the trade-off.",
             },
           ],
+          assignment: {
+            title: "Capstone: load test report with cost per 100k requests",
+            brief:
+              "Load test the capstone with steady, spike and soak profiles, right-size the tasks, and publish before/after latency and cost.",
+            steps: [
+              "Write k6 scripts for steady, spike and soak profiles, including streaming requests",
+              "Find the bottleneck (CPU, memory, connections, ENIs) and change one thing at a time",
+              "Record p95/p99 latency and cost per 100k requests before and after",
+              "Add the k6 scripts to CI as an optional job",
+              "Commit a performance report with charts to docs/",
+            ],
+            standout:
+              "A before/after table with p99 and cost per 100k requests is the format engineering managers and clients both understand.",
+          },
         },
         {
           title: "Day 29 · Disaster recovery & clean teardown",
@@ -1361,6 +1760,20 @@ export const phase1: Phase = {
               d: "Leave objects in a bucket without force_destroy, or an ENI attached, and run destroy. Read the error, fix the dependency, and add the case to your teardown script.",
             },
           ],
+          assignment: {
+            title: "Capstone: teardown verifier and DR drill",
+            brief:
+              "Write a script that proves the account is clean after terraform destroy, and run one restore drill from backups.",
+            steps: [
+              "Run a DR drill: restore the database or table from a backup or point-in-time recovery and time it",
+              "Run terraform destroy for all stacks",
+              "Write a verifier that lists leftover ENIs, EBS volumes, snapshots, load balancers, NAT gateways and Elastic IPs, and fails if any remain",
+              "Check Cost Explorer the next day and note the idle run rate",
+              "Commit the verifier and DR results to the repo",
+            ],
+            standout:
+              "Measured restore time and a verified clean teardown show you care about the bill and about recovery, two things clients ask about directly.",
+          },
         },
         {
           title: "Day 30 · README & Month 1 retrospective",
@@ -1392,6 +1805,20 @@ export const phase1: Phase = {
               d: "Follow your own README word for word from a fresh clone. Fix every step that assumed something from your machine.",
             },
           ],
+          assignment: {
+            title: "Capstone v1 release with a decision log",
+            brief:
+              "Tag v1.0 of the Month 1 capstone with a README a stranger can follow, and a decision log of the trade-offs you made.",
+            steps: [
+              "Rewrite the README: what it is, diagram, how to deploy and destroy, cost, and links to the reports",
+              "Add a decision log: Fargate vs EC2, endpoints vs NAT, ALB idle timeout, and each with the numbers that decided it",
+              "Ask someone (or a fresh clone on a clean machine) to follow the README and fix what breaks",
+              "Tag v1.0 and pin the repo on GitHub",
+              "Publish a short portfolio note or LinkedIn post summarising the platform with one key number",
+            ],
+            standout:
+              "A reproducible platform repo with a decision log reads like real work experience, which is what a career-switch portfolio needs.",
+          },
         },
       ],
       mentalModels: [

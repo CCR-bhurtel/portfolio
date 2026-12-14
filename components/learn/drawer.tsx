@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import {
   countDone,
+  assignmentId,
   exerciseId,
   idsOf,
   itemId,
@@ -11,6 +12,7 @@ import {
   resourceId,
   topicIds,
   topicKey,
+  type Assignment,
   type Item,
   type Module,
   type Node,
@@ -24,7 +26,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // Only ever rendered on the client (the drawer opens after mount), so the
 // viewer's locale and timezone can't cause a hydration mismatch
 const day = (ts: number) =>
-  new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  new Date(ts).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 
 type Props = {
   node: Node | null;
@@ -57,12 +62,15 @@ export default function Drawer(props: Props) {
     const d = ref.current;
     if (!d?.open) return;
     d.scrollTo(0, 0);
-    d.querySelector<HTMLElement>("#learn-drawer-title")?.focus({ preventScroll: true });
+    d.querySelector<HTMLElement>("#learn-drawer-title")?.focus({
+      preventScroll: true,
+    });
   }, [node?.key]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const to = e.key === "ArrowRight" ? next : e.key === "ArrowLeft" ? prev : null;
+    const to =
+      e.key === "ArrowRight" ? next : e.key === "ArrowLeft" ? prev : null;
     if (to) {
       e.preventDefault();
       onNavigate(to.key);
@@ -78,7 +86,9 @@ export default function Drawer(props: Props) {
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       className="learn-drawer fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-[min(620px,100%)] max-w-none overflow-y-auto overscroll-contain border-0 border-l-[1.5px] border-ink bg-paper p-0 text-ink"
     >
-      {node && <Body {...props} node={node} close={() => ref.current?.close()} />}
+      {node && (
+        <Body {...props} node={node} close={() => ref.current?.close()} />
+      )}
     </dialog>
   );
 }
@@ -104,7 +114,9 @@ function Body({
   return (
     <div className="flex min-h-full flex-col">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-4 bg-ink px-6 py-4 text-paper sm:px-8">
-        <span className={`inline-flex items-center gap-2.5 text-ash ${monoLabel}`}>
+        <span
+          className={`inline-flex items-center gap-2.5 text-ash ${monoLabel}`}
+        >
           <span className="inline-block h-2 w-2 bg-accent" />
           Phase {pad(phase.n)} · {m.id} ·{" "}
           {node.kind === "topic"
@@ -121,7 +133,10 @@ function Body({
         </button>
       </div>
 
-      <div key={node.key} className="learn-drawer-body flex-1 px-6 pb-14 pt-8 sm:px-8">
+      <div
+        key={node.key}
+        className="learn-drawer-body flex-1 px-6 pb-14 pt-8 sm:px-8"
+      >
         {node.kind === "topic" && (
           <button
             type="button"
@@ -145,7 +160,9 @@ function Body({
         </div>
         {node.kind === "module" && (m.weeks || m.deliverable) && (
           <div className="mt-6 rounded border-[1.5px] border-ink bg-ink px-5 py-4 text-paper">
-            <div className={`flex flex-wrap justify-between gap-3 text-ash ${monoLabel}`}>
+            <div
+              className={`flex flex-wrap justify-between gap-3 text-ash ${monoLabel}`}
+            >
               <span>What you&rsquo;ll produce</span>
               {m.weeks && <span>{m.weeks}</span>}
             </div>
@@ -161,7 +178,9 @@ function Body({
           <div className="h-1.5 min-w-[140px] flex-1 bg-rule">
             <div
               className="h-full bg-accent transition-[width] duration-300"
-              style={{ width: `${ids.length ? (done / ids.length) * 100 : 0}%` }}
+              style={{
+                width: `${ids.length ? (done / ids.length) * 100 : 0}%`,
+              }}
             />
           </div>
           <span className={`text-muted ${monoLabel}`}>
@@ -173,7 +192,10 @@ function Body({
               onClick={() =>
                 allDone
                   ? onToggle(ids, false)
-                  : onToggle(ids.filter((id) => !progress[id]), true)
+                  : onToggle(
+                      ids.filter((id) => !progress[id]),
+                      true,
+                    )
               }
               className={`text-accent transition-colors hover:text-ink ${monoLabel}`}
             >
@@ -239,7 +261,7 @@ function Step({
       onClick={() => node && onNavigate(node.key)}
       className={cn(
         "group min-w-0 px-6 py-4 transition-colors enabled:hover:bg-white disabled:opacity-40 sm:px-8",
-        nextSide ? "border-l-[1.5px] border-rule text-right" : "text-left"
+        nextSide ? "border-l-[1.5px] border-rule text-right" : "text-left",
       )}
     >
       <span className={`block text-muted ${monoLabel}`}>
@@ -324,58 +346,132 @@ type ListProps = {
   onToggle: (ids: string[], done: boolean) => void;
 };
 
-function ItemList({ module: m, topic, progress, readOnly, onToggle }: ListProps & { topic: Topic }) {
+function ItemList({
+  module: m,
+  topic,
+  progress,
+  readOnly,
+  onToggle,
+}: ListProps & { topic: Topic }) {
   return (
-    <ul className="mt-8 border-b border-rule">
-      {topic.items.map((item: Item) => {
-        const id = itemId(m, topic, item);
-        const ts = progress[id];
-        const detail = typeof item === "string" ? undefined : item;
-        return (
-          <li key={id} className="flex gap-3.5 border-t border-rule py-4">
-            <Check
-              id={`cb-${id}`}
-              checked={!!ts}
-              disabled={readOnly}
-              onChange={(v) => onToggle([id], v)}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <label
-                  htmlFor={`cb-${id}`}
-                  className={cn(
-                    "cursor-pointer text-[17px] font-medium leading-snug tracking-[-.01em]",
-                    ts && "text-muted"
-                  )}
-                >
-                  {itemText(item)}
-                </label>
-                <Done ts={ts} />
+    <>
+      <ul className="mt-8 border-b border-rule">
+        {topic.items.map((item: Item) => {
+          const id = itemId(m, topic, item);
+          const ts = progress[id];
+          const detail = typeof item === "string" ? undefined : item;
+          return (
+            <li key={id} className="flex gap-3.5 border-t border-rule py-4">
+              <Check
+                id={`cb-${id}`}
+                checked={!!ts}
+                disabled={readOnly}
+                onChange={(v) => onToggle([id], v)}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <label
+                    htmlFor={`cb-${id}`}
+                    className={cn(
+                      "cursor-pointer text-[17px] font-medium leading-snug tracking-[-.01em]",
+                      ts && "text-muted",
+                    )}
+                  >
+                    {itemText(item)}
+                  </label>
+                  <Done ts={ts} />
+                </div>
+                {detail?.d && (
+                  <p className="mt-1.5 font-inter text-[15px] leading-[1.6] text-muted">
+                    {detail.d}
+                  </p>
+                )}
+                {detail?.sub && (
+                  <ul className="mt-3 grid gap-2 border-l-[1.5px] border-rule pl-4 font-inter text-[14.5px] leading-[1.55] text-muted">
+                    {detail.sub.map((s) => (
+                      <li key={s}>
+                        <Sub text={s} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {detail?.example && (
+                  <pre className="mt-3 overflow-x-auto rounded border-[1.5px] border-rule bg-white px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-ink">
+                    {detail.example}
+                  </pre>
+                )}
               </div>
-              {detail?.d && (
-                <p className="mt-1.5 font-inter text-[15px] leading-[1.6] text-muted">
-                  {detail.d}
-                </p>
+            </li>
+          );
+        })}
+      </ul>
+      {topic.assignment && (
+        <AssignmentBlock
+          id={assignmentId(m, topic)}
+          a={topic.assignment}
+          ts={progress[assignmentId(m, topic)]}
+          readOnly={readOnly}
+          onToggle={onToggle}
+        />
+      )}
+    </>
+  );
+}
+
+function AssignmentBlock({
+  id,
+  a,
+  ts,
+  readOnly,
+  onToggle,
+}: {
+  id: string;
+  a: Assignment;
+  ts?: number;
+  readOnly: boolean;
+  onToggle: (ids: string[], done: boolean) => void;
+}) {
+  return (
+    <Block title="Assignment">
+      <div className="flex gap-3.5 rounded border-[1.5px] border-ink px-5 py-5">
+        <Check
+          id={`cb-${id}`}
+          checked={!!ts}
+          disabled={readOnly}
+          onChange={(v) => onToggle([id], v)}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <label
+              htmlFor={`cb-${id}`}
+              className={cn(
+                "cursor-pointer text-[18px] font-medium leading-snug tracking-[-.01em]",
+                ts && "text-muted",
               )}
-              {detail?.sub && (
-                <ul className="mt-3 grid gap-2 border-l-[1.5px] border-rule pl-4 font-inter text-[14.5px] leading-[1.55] text-muted">
-                  {detail.sub.map((s) => (
-                    <li key={s}>
-                      <Sub text={s} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {detail?.example && (
-                <pre className="mt-3 overflow-x-auto rounded border-[1.5px] border-rule bg-white px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-ink">
-                  {detail.example}
-                </pre>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+            >
+              {a.title}
+            </label>
+            <Done ts={ts} />
+          </div>
+          <p className="mt-2 font-inter text-[15px] leading-[1.6] text-muted">
+            {a.brief}
+          </p>
+          <ol className="mt-3 grid list-decimal gap-1.5 pl-5 font-inter text-[14.5px] leading-[1.55] text-muted marker:font-mono marker:text-[12px] marker:text-accent">
+            {a.steps.map((s) => (
+              <li key={s} className="pl-1">
+                {s}
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 rounded bg-ink px-4 py-3 text-paper">
+            <div className={`text-ash ${monoLabel}`}>Why it stands out</div>
+            <p className="mt-1.5 font-inter text-[14.5px] leading-[1.55]">
+              {a.standout}
+            </p>
+          </div>
+        </div>
+      </div>
+    </Block>
   );
 }
 
@@ -432,7 +528,7 @@ function ModuleBody({
                   <span
                     className={cn(
                       "font-mono text-[11px] tracking-[.08em]",
-                      done === ids.length ? "text-accent" : "text-muted"
+                      done === ids.length ? "text-accent" : "text-muted",
                     )}
                   >
                     {done === ids.length ? "✓" : `${done}/${ids.length}`}
@@ -463,7 +559,10 @@ function ModuleBody({
       )}
 
       {m.exercises.length > 0 && (
-        <Block title="Practice" count={`${countDone(exIds, progress)}/${exIds.length}`}>
+        <Block
+          title="Practice"
+          count={`${countDone(exIds, progress)}/${exIds.length}`}
+        >
           <ul className="border-b border-rule">
             {m.exercises.map((e, i) => {
               const id = exIds[i];
@@ -506,7 +605,10 @@ function ModuleBody({
       )}
 
       {m.resources.length > 0 && (
-        <Block title="Resources" count={`${countDone(resIds, progress)}/${resIds.length}`}>
+        <Block
+          title="Resources"
+          count={`${countDone(resIds, progress)}/${resIds.length}`}
+        >
           <ul className="border-b border-rule">
             {m.resources.map((r, i) => {
               const id = resIds[i];

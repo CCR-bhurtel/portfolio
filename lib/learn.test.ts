@@ -49,3 +49,14 @@ for (const r of roadmaps) {
     }
   });
 }
+
+test("llmops-cloud: every day has a practical assignment", () => {
+  for (const m of llmopsCloud.phases.flatMap((p) => p.modules)) {
+    for (const t of m.topics) {
+      const a = t.assignment;
+      assert.ok(a, `${m.id} ${t.title} has no assignment`);
+      assert.ok(a.title.trim() && a.brief.trim() && a.standout.trim(), `${m.id} ${t.title}: incomplete assignment`);
+      assert.ok(a.steps.length >= 4, `${m.id} ${t.title}: fewer than 4 steps`);
+    }
+  }
+});

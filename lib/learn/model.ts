@@ -11,11 +11,22 @@ export type Item =
   | string
   | { t: string; d?: string; sub?: string[]; example?: string; id?: string };
 
+/** A practical task for one topic: a brief, the steps, and what makes the
+ *  result worth showing (the proof you publish). One per topic, so its id is
+ *  fixed and rewording it keeps the tick. */
+export type Assignment = {
+  title: string;
+  brief: string;
+  steps: string[];
+  standout: string;
+};
+
 export type Topic = {
   title: string;
   /** Paragraphs separated by a blank line */
   summary: string;
   items: Item[];
+  assignment?: Assignment;
 };
 
 export type Exercise = { title: string; d?: string; steps: string[] };
@@ -103,7 +114,12 @@ export type Node =
       index: number;
     };
 
-export const topicIds = (m: Module, t: Topic) => t.items.map((i) => itemId(m, t, i));
+export const assignmentId = (m: Module, t: Topic) => `${topicKey(m, t)}/assignment`;
+
+export const topicIds = (m: Module, t: Topic) => [
+  ...t.items.map((i) => itemId(m, t, i)),
+  ...(t.assignment ? [assignmentId(m, t)] : []),
+];
 
 export const moduleIds = (m: Module) => [
   ...m.topics.flatMap((t) => topicIds(m, t)),

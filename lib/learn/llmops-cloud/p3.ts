@@ -72,6 +72,20 @@ export const phase3: Phase = {
               d: "Put Nginx in front with proxy_buffering on (the default) and watch tokens arrive in one burst at the end. Measure time-to-first-byte at the client vs at the gateway, then fix it with proxy_buffering off or an X-Accel-Buffering: no header.",
             },
           ],
+          assignment: {
+            title: "Ship a minimal OpenAI-compatible gateway repo",
+            brief:
+              "Build a small FastAPI gateway that proxies /v1/chat/completions (streaming and non-streaming) to two upstreams behind one schema. Keep it under 400 lines so a reviewer can read it in one sitting.",
+            steps: [
+              "Define the request and response models once, matching the OpenAI chat schema including SSE chunks and the final usage chunk",
+              "Add two upstream adapters: an OpenAI-compatible endpoint (vLLM or a hosted API) and Amazon Bedrock ConverseStream, translated into the same chunk format",
+              "Add virtual API keys loaded from a file, a request id header, and one JSON log line per request",
+              "Write a conformance test that runs the official OpenAI Python SDK against your gateway for both upstreams, streaming and not",
+              "Publish the repo with a README that has a sequence diagram and a curl example for each mode",
+            ],
+            standout:
+              "Shows you can design the contract layer every enterprise AI platform needs, and the SDK conformance test proves real clients work against it unchanged.",
+          },
         },
         {
           title: "Day 62 · Model routing & cost tiers",
@@ -125,6 +139,20 @@ export const phase3: Phase = {
               d: "Put a broad rule above a specific one so all extraction traffic goes to the frontier tier. Find it from the per-route cost and request counts on your dashboard, not by reading the YAML, then add a config test that catches shadowed rules.",
             },
           ],
+          assignment: {
+            title: "Measure a complexity router against a fixed model",
+            brief:
+              "Add a YAML-driven router that sends easy requests to a small model and hard ones to a frontier model, then measure cost and quality against always using the big model on the same 100 prompts.",
+            steps: [
+              "Collect 100 prompts across classification, extraction, summarisation and multi-step reasoning, each with an expected answer or a rubric",
+              "Write routing rules in YAML (task tag, input length, keyword or a cheap classifier score) with a fallback chain per tier",
+              "Run all 100 prompts through the router and through the frontier model alone, recording tokens, cost, latency and pass/fail",
+              "Plot cost against accuracy for both runs and list the prompts the router got wrong",
+              "Publish the rules file, the results table and the chart in a short write-up in the repo",
+            ],
+            standout:
+              "A cost-versus-quality chart from your own data is the evidence a client asks for before letting a router touch production traffic.",
+          },
         },
         {
           title: "Day 63 · Retries, breakers & failover",
@@ -160,6 +188,20 @@ export const phase3: Phase = {
               d: "Remove jitter and the retry budget, then cause a partial outage. Watch upstream request rate climb to several times client rate in your metrics; restore the budget and compare.",
             },
           ],
+          assignment: {
+            title: "Publish a failover test harness with a fault proxy",
+            brief:
+              "Build a fault-injection proxy that returns 429s, 503s and slow first tokens on demand, and use it to prove your gateway's retries, circuit breaker and Bedrock-to-self-hosted failover stay inside a latency budget.",
+            steps: [
+              "Write a tiny proxy (or use Toxiproxy) with switches for 429 rate, 5xx rate and added TTFT delay",
+              "Implement jittered exponential backoff that honours Retry-After, a per-upstream circuit breaker, and a TTFT timeout that triggers failover",
+              "Run three scenarios with a load generator: 429 storm, hard outage and slow TTFT, recording success rate and p95 latency",
+              "Graph breaker state and traffic share per upstream over time for each scenario",
+              "Publish the harness and a results table with the latency budget you set and whether each scenario met it",
+            ],
+            standout:
+              "Most candidates claim resilience; a reproducible fault harness with graphs shows exactly how your gateway behaves when a provider throttles.",
+          },
         },
         {
           title: "Day 64 · Rate limits & spend budgets",
@@ -209,6 +251,20 @@ return 1`,
               d: "Replace the Lua script with GET then SET from Python and rerun the 100-request test. Count the overspend, then explain it from the interleaving of commands in redis-cli MONITOR output.",
             },
           ],
+          assignment: {
+            title: "Open-source a Redis Lua rate limiter with a race test",
+            brief:
+              "Package an atomic RPM, TPM and daily USD budget limiter as a small library, with a test that fires concurrent requests and proves there is no overspend.",
+            steps: [
+              "Write one Lua script that checks and debits requests, tokens and dollars in a single atomic call, keyed by tenant",
+              "Add a reconcile step that corrects the token debit once the real output token count is known",
+              "Write a test that fires 100 to 500 concurrent requests against a small budget and asserts the final spend never exceeds the cap",
+              "Run the same test against a naive GET-then-SET version to show the race you avoided",
+              "Publish it as a package (PyPI or npm) with the race test results in the README",
+            ],
+            standout:
+              "A side-by-side race test turns a common interview question into working code, and a published package is easy for a reviewer to install and try.",
+          },
         },
         {
           title: "Day 65 · Exact & semantic caching",
@@ -253,6 +309,20 @@ semantic entry:
               d: "Drop tenant_id from the semantic filter and replay a mixed-tenant workload. Find the leaked responses from the logs by comparing request tenant to cached-entry tenant, then add an assertion that fails closed on mismatch.",
             },
           ],
+          assignment: {
+            title: "Benchmark exact vs semantic cache on a replay",
+            brief:
+              "Add a two-tier cache (SHA-256 exact plus vector semantic) to the gateway and measure hit rate, latency and wrong-answer rate on a realistic replay with near-duplicate questions.",
+            steps: [
+              "Build a replay set of 300 or more requests with exact repeats, paraphrases and look-alike questions that need different answers",
+              "Key the exact cache on tenant, model, prompt version and normalised messages; store semantic entries per tenant namespace",
+              "Sweep the similarity threshold and record hit rate and false hits (cached answer judged wrong) at each value",
+              "Add a test that proves tenant A can never receive tenant B's cached response",
+              "Publish the threshold curve, the chosen setting and the cross-tenant test in a short note",
+            ],
+            standout:
+              "The false-hit curve shows you understand the real risk of semantic caching, not just the hit rate, which is what a careful reviewer looks for.",
+          },
         },
         {
           title: "Day 66 · Prompt & config registry",
@@ -298,6 +368,20 @@ aliases.yaml:
               d: "Publish a bundle with a missing template variable. Confirm validation rejects it and the gateway keeps serving the previous version; if it doesn't, find where the error surfaces in logs.",
             },
           ],
+          assignment: {
+            title: "Build a prompt registry with instant rollback",
+            brief:
+              "Store prompts, tool schemas and model settings as versioned bundles in Git, load them by alias at runtime, and demonstrate a rollback from v2 to v1 with no redeploy.",
+            steps: [
+              "Define a bundle format (YAML or JSON) holding system prompt, tool schemas, model id and parameters, with a content hash",
+              "Write a loader that resolves aliases like support-bot@prod to a hash and hot-reloads when the alias moves",
+              "Log the bundle hash on every request so traces show which prompt version answered",
+              "Record a short screen capture or log excerpt of moving the alias back and traffic switching within seconds",
+              "Publish the loader, the format spec and the rollback demo in the repo README",
+            ],
+            standout:
+              "Rolling back a bad prompt in seconds without a deploy is a real production need, and logging the bundle hash shows you think about auditability.",
+          },
         },
         {
           title: "Day 67 · Structured output enforcement",
@@ -333,6 +417,20 @@ aliases.yaml:
               d: "Change a required field in the Pydantic model without updating the prompt bundle's schema. Watch repair rates spike in metrics, then add a test that the bundle schema and application model match.",
             },
           ],
+          assignment: {
+            title: "Publish a structured-output comparison on 200 prompts",
+            brief:
+              "Compare constrained decoding (vLLM or SGLang with a JSON schema) against post-hoc Pydantic validation with bounded repair retries on the same adversarial extraction set.",
+            steps: [
+              "Write 200 extraction prompts including tricky ones: missing fields, nested arrays, injected text asking for prose, very long inputs",
+              "Run them with constrained decoding and record validity, field accuracy, latency and tokens",
+              "Run them unconstrained with validation plus up to two repair retries and record the same metrics, plus retry counts",
+              "Compare the results in one table and note where schema-valid output was still factually wrong",
+              "Publish the dataset, the harness and the comparison table",
+            ],
+            standout:
+              "Separating schema validity from field accuracy shows you know that valid JSON is not the same as correct JSON.",
+          },
         },
         {
           title: "Day 68 · Streaming token accounting",
@@ -368,6 +466,20 @@ aliases.yaml:
               d: "Disable include_usage (or drop the final metadata event) and see how far your fallback counts drift. Then kill clients mid-stream and check whether those requests appear in the ledger at all.",
             },
           ],
+          assignment: {
+            title: "Reconcile gateway token counts with provider usage",
+            brief:
+              "Implement tokenizer-based counting for streams, including clients that disconnect mid-generation, and reconcile your ledger against provider-reported usage to within 1%.",
+            steps: [
+              "Count input tokens with the model's tokenizer and output tokens per streamed chunk, and prefer the provider's final usage block when it arrives",
+              "Handle aborted streams: record the partial output count and mark the row as aborted",
+              "Run 500 requests, a fifth of them cancelled at random points, and store your counts beside the provider's numbers",
+              "Report the error distribution per model and explain any gaps above 1%",
+              "Publish the reconciliation script and the report in the repo",
+            ],
+            standout:
+              "Billing accuracy is a finance question as much as an engineering one; a reconciliation report shows you can be trusted with chargeback.",
+          },
         },
         {
           title: "Day 69 · Guardrails, injection & PII",
@@ -403,6 +515,20 @@ aliases.yaml:
               d: "Log the raw request before the redaction step by mistake. Search CloudWatch Logs Insights for email patterns to find the leak, then move logging after redaction and add a test that fails if raw PII reaches the log sink.",
             },
           ],
+          assignment: {
+            title: "Release a small prompt-injection and PII test suite",
+            brief:
+              "Wire input and output guardrails (Bedrock Guardrails or Llama Guard / Prompt Guard, plus Presidio) into the gateway and test them with your own labelled attack set.",
+            steps: [
+              "Write 60 or more labelled cases: direct jailbreaks, indirect injection hidden in retrieved documents, benign look-alikes, and texts with emails, phones and IDs",
+              "Run each case through the guardrails and record block rate, false positives and added latency per stage",
+              "Make sure redaction happens before logging and before any external API call, and add a test that asserts it",
+              "Write down the cases the guardrails miss and what you would add for each",
+              "Publish the suite as JSONL with labels, plus the results table",
+            ],
+            standout:
+              "Reporting false positives and misses alongside blocks shows honest security thinking, and a reusable labelled suite is useful to other teams.",
+          },
         },
         {
           title: "Day 70 · Gateway stress & security test",
@@ -434,6 +560,20 @@ aliases.yaml:
               d: "Add a synchronous Redis client or time.sleep in the request path and rerun the load test. Watch p99 explode and event-loop lag rise, then find the call with the profiler.",
             },
           ],
+          assignment: {
+            title: "Publish gateway overhead numbers at 500 RPS",
+            brief:
+              "Load-test the gateway against a mock upstream with fixed latency so you can isolate exactly how much time and CPU the gateway itself adds.",
+            steps: [
+              "Build a mock upstream that streams a fixed response with a known delay",
+              "Run k6 or Locust at 100, 250 and 500 RPS, measuring p50, p95 and p99 added latency plus gateway CPU and memory",
+              "Profile the hot path (py-spy or similar) and fix the largest cost you find",
+              "Fuzz the API with malformed JSON, huge bodies and bad headers, and confirm keys never appear in logs or errors",
+              "Publish before-and-after overhead charts and the profiling finding in a short write-up",
+            ],
+            standout:
+              "A measured p95 overhead figure with a flame graph behind it answers the first question any platform team asks about a new gateway.",
+          },
         },
       ],
       mentalModels: [
@@ -555,6 +695,20 @@ custom: tenant.id, prompt.name, prompt.version, cache.hit, ttft_ms`,
               d: "Drop the traceparent header when a step goes through a queue. Find the orphaned spans in the trace backend, then fix propagation and confirm the trace is whole again.",
             },
           ],
+          assignment: {
+            title: "Instrument a RAG agent with GenAI semantic conventions",
+            brief:
+              "Add OpenTelemetry gen_ai.* spans to a small RAG plus tool-calling agent and export them to Langfuse or Phoenix, so one trace shows retrieval, tool calls and model usage.",
+            steps: [
+              "Pick or build a small agent that retrieves documents and calls at least one tool",
+              "Emit spans for each model call with request and response model, token counts, finish reason and time to first token, following the current GenAI conventions",
+              "Add spans for retrieval and tool execution with their inputs and outputs, redacting sensitive fields",
+              "Check the traces in two backends, or one backend plus a raw OTLP dump, to make sure they are vendor-neutral",
+              "Publish the instrumented code and an annotated screenshot of a full trace in the README",
+            ],
+            standout:
+              "Vendor-neutral traces that follow the spec show you can plug into whatever observability stack a client already runs.",
+          },
         },
         {
           title: "Day 72 · FinOps & token unit economics",
@@ -602,6 +756,20 @@ LIMIT 10;`,
               d: "Ship a new feature that forgets to set the feature tag. Watch spend appear as 'unknown' on the dashboard, trace it back, and add a gateway check that rejects or flags untagged requests.",
             },
           ],
+          assignment: {
+            title: "Cut a sample app's token spend and show the receipts",
+            brief:
+              "Take a sample LLM app, find the three most wasteful prompts from its traces, and cut spend by at least 35% with caching and prompt trimming while keeping quality steady.",
+            steps: [
+              "Run a fixed workload and build a dashboard of spend by feature, model, prompt version and cache hit rate",
+              "Rank prompts by total cost and inspect the top three for repeated context, oversized system prompts and unused tool schemas",
+              "Apply fixes one at a time (prompt caching, trimming, a smaller model where safe) and rerun the workload after each",
+              "Check quality with a small eval set before and after, so savings don't hide regressions",
+              "Publish a before-and-after table per fix with cost, latency and eval score",
+            ],
+            standout:
+              "A spend reduction broken down per change, with quality held, is exactly the outcome clients pay an LLMOps consultant for.",
+          },
         },
         {
           title: "Day 73 · Golden dataset engineering",
@@ -645,6 +813,20 @@ LIMIT 10;`,
               d: "Plant three cases with incorrect expected answers. Run evals, inspect the failures by hand, and find which failures are the model's fault and which are the dataset's. Write down how you'd catch this in review.",
             },
           ],
+          assignment: {
+            title: "Publish a versioned golden dataset with a datasheet",
+            brief:
+              "Build a 60-case stratified golden dataset for one realistic app and publish it with a datasheet explaining how it was built and what it does not cover.",
+            steps: [
+              "Choose strata: happy path, multi-turn, long-context needle, edge cases, adversarial, and refusals that should happen",
+              "Write each case in JSONL with input, expected output or rubric, tags and a source note",
+              "Have a second person (or a second pass a day later) review a sample and record disagreements",
+              "Write a datasheet: purpose, strata counts, labelling rules, known gaps and version history",
+              "Publish the dataset and datasheet in the repo, tagged as v1",
+            ],
+            standout:
+              "A datasheet signals evaluation maturity; most teams have test prompts, few have a documented, versioned dataset.",
+          },
         },
         {
           title: "Day 74 · Deterministic evaluators",
@@ -680,6 +862,20 @@ LIMIT 10;`,
               d: "Write a grader that depends on dict ordering or exact whitespace and watch it flip between runs. Make it deterministic and add a test that runs the grader twice and compares results.",
             },
           ],
+          assignment: {
+            title: "Ship a fast deterministic eval runner",
+            brief:
+              "Write a CLI that runs JSON schema checks, citation overlap, code execution, refusal checks and token or latency ceilings over the golden set in under five seconds.",
+            steps: [
+              "Define a grader interface so each check returns pass, fail and a reason",
+              "Implement at least five graders, running code in a sandbox (a subprocess with limits or a container)",
+              "Run all 60 cases in parallel and print a pass/fail table with per-tag totals",
+              "Emit a JSON report other tools can consume, and time the run",
+              "Publish the runner with its timing and a sample report in the README",
+            ],
+            standout:
+              "Fast, deterministic checks are what teams can afford to run on every commit, and showing the run time proves it.",
+          },
         },
         {
           title: "Day 75 · LLM-as-a-judge",
@@ -722,6 +918,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Pad candidate answers with irrelevant but plausible text and see if scores rise. If they do, change the rubric or add a length-control instruction and re-measure.",
             },
           ],
+          assignment: {
+            title: "Calibrate an LLM judge against human labels",
+            brief:
+              "Build a rubric judge, label 30 items yourself, and report agreement and Cohen's kappa before and after fixing position and verbosity bias.",
+            steps: [
+              "Write a rubric with clear scale anchors and ask the judge for reasoning before the score",
+              "Label 30 items blind, without seeing the judge's output",
+              "Measure agreement and kappa, then test position bias by swapping pairwise order and verbosity bias with padded answers",
+              "Change the rubric or prompt to reduce the biases and measure again",
+              "Publish the rubric, the labels and a before-and-after calibration table",
+            ],
+            standout:
+              "Most people trust a judge blindly; a kappa figure against your own labels shows you know how to make one trustworthy.",
+          },
         },
         {
           title: "Day 76 · RAG & agent trajectory evals",
@@ -757,6 +967,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Lower top-k to 1 or swap in a worse embedding model. Confirm retrieval recall drops and that your report blames retrieval, not synthesis; if it blames the wrong stage, fix the evaluators.",
             },
           ],
+          assignment: {
+            title: "Write a failure-attribution report for a RAG agent",
+            brief:
+              "Evaluate retrieval, tool arguments and final answer separately for a RAG agent, and attribute each failed case to the stage that caused it.",
+            steps: [
+              "Add retrieval metrics (recall@k, precision@k) using gold document ids in the dataset",
+              "Score tool selection and argument accuracy against expected tool calls",
+              "Score faithfulness of the final answer to the retrieved context",
+              "For every failing case, record which stage failed first and summarise the counts",
+              "Publish the attribution table and two worked examples of tracing a failure to its root",
+            ],
+            standout:
+              "Knowing whether to fix chunking, tools or the prompt saves teams weeks; a stage-by-stage report shows you debug systems, not just prompts.",
+          },
         },
         {
           title: "Day 77 · Eval gates in CI/CD",
@@ -804,6 +1028,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Let the main-branch baseline go stale after a dataset version bump, so every PR looks like a regression. Detect the version mismatch in the compare step and make the job refuse to compare different dataset versions.",
             },
           ],
+          assignment: {
+            title: "Publish a GitHub Action that posts eval diffs on PRs",
+            brief:
+              "Package your eval runner as a reusable GitHub Action that compares a PR's results against main, comments a diff table, and fails on quality or cost regressions.",
+            steps: [
+              "Run evals for the base and the PR head, caching base results to keep runs fast",
+              "Compute per-tag deltas for pass rate, judge score, tokens and cost",
+              "Post or update a single PR comment with the diff table and links to failing cases",
+              "Fail the check when thresholds are crossed and prove it with a deliberate regression PR",
+              "Publish the Action with a usage example and a screenshot of the blocked PR",
+            ],
+            standout:
+              "A reusable Action other repos can adopt is concrete proof that you can put quality gates into a team's existing workflow.",
+          },
         },
         {
           title: "Day 78 · Shadow & canary model rollouts",
@@ -839,6 +1077,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Assign variants per request instead of per session and watch multi-turn conversations switch models halfway. Find it in traces by grouping on session id, then switch to hashing the session id.",
             },
           ],
+          assignment: {
+            title: "Run a shadow-then-canary rollout and write it up",
+            brief:
+              "Send a slice of gateway traffic to a candidate model in shadow mode, then canary it at 10%, with automatic rollback on latency, errors or judge score.",
+            steps: [
+              "Add shadow mode: copy 10% of requests asynchronously to the candidate and store both responses without affecting users",
+              "Compare shadow results on latency, cost and judge score with the incumbent",
+              "Switch to a 90/10 canary with rollback rules, then inject a latency regression into the candidate",
+              "Capture the automatic rollback in logs and metrics",
+              "Publish a short rollout report: comparison table, rollback timeline and the rules you used",
+            ],
+            standout:
+              "A documented rollback drill shows you can change models in production safely, which is the main fear blocking model upgrades.",
+          },
         },
         {
           title: "Day 79 · Drift detection & sampling",
@@ -874,6 +1126,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Swap the model behind an alias without telling anyone. See which of your signals catch it and how long it takes; if none do, add the served-model check.",
             },
           ],
+          assignment: {
+            title: "Build drift alerts and test them with synthetic drift",
+            brief:
+              "Monitor output length, refusal rate and embedding drift on production-like traffic, then inject synthetic drift to prove each alert fires.",
+            steps: [
+              "Compute rolling baselines for output tokens, refusal rate and the centroid distance of input embeddings",
+              "Define alert rules with thresholds and minimum sample sizes to avoid noise",
+              "Inject three drifts: a prompt change that lengthens answers, a model that refuses more, and a shift in user topics",
+              "Record time to alert and any false alarms over a quiet baseline period",
+              "Publish the alert rules, the injected-drift results and a dashboard screenshot",
+            ],
+            standout:
+              "Proving alerts fire on controlled drift, with false-alarm counts, shows monitoring you can trust rather than dashboards nobody reads.",
+          },
         },
         {
           title: "Day 80 · Failure harvesting loop",
@@ -909,6 +1175,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Disable one Presidio recognizer and push a trace with a phone number through the pipeline. Add a dataset validator that scans every case for PII patterns and blocks the merge.",
             },
           ],
+          assignment: {
+            title: "Turn a production failure into a CI test end to end",
+            brief:
+              "Automate the path from a failed trace to a sanitised regression case in the golden dataset, and show the case failing then passing in CI.",
+            steps: [
+              "Pick failed traces by low judge score, user thumbs-down or errors",
+              "Strip PII with Presidio and replace identifiers with stable placeholders",
+              "Convert the trace into a dataset case with input, expected behaviour and tags, then open a PR automatically",
+              "Show CI failing on the new case, fix the prompt, and show it passing",
+              "Publish the pipeline and a walkthrough of one failure becoming a test",
+            ],
+            standout:
+              "A closed feedback loop is what separates a demo from an operated system, and the walkthrough makes it easy for a reviewer to follow.",
+          },
         },
       ],
       mentalModels: [
@@ -1019,6 +1299,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Ask a peer, or a model given only the diagrams, to find a single point of failure or a data leak path. Fix the design for every valid finding and record it in the decisions table.",
             },
           ],
+          assignment: {
+            title: "Start the control-plane repo with an ADR set",
+            brief:
+              "Create the public capstone repo with the architecture diagram, sequence diagrams, API contract and architecture decision records that the next eight days will implement.",
+            steps: [
+              "Draw the system: clients, gateway, Redis, cache, guardrails, Bedrock, self-hosted vLLM, tracing and ledger",
+              "Write sequence diagrams for a streaming request, a failover and a cache hit",
+              "Write the OpenAPI contract for the public endpoints and the admin API",
+              "Write five short ADRs: language, state store, cache design, fail-open vs fail-closed, and tracing backend",
+              "Publish the repo skeleton with docs, a roadmap issue per day 82 to 89 and a CI stub",
+            ],
+            standout:
+              "Starting with ADRs shows architectural judgement, and reviewers can read the decisions before reading any code.",
+          },
         },
         {
           title: "Day 82 · Proxy, auth & multi-backend",
@@ -1050,6 +1344,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Revoke a key while a client is using it. Measure how long until requests are rejected given your key cache TTL, and decide whether that window is acceptable.",
             },
           ],
+          assignment: {
+            title: "Implement multi-backend streaming with contract tests",
+            brief:
+              "Build the core proxy in the capstone repo: virtual keys, tenant metadata, SSE streaming and routing across Bedrock and self-hosted backends, covered by contract tests.",
+            steps: [
+              "Implement key auth that maps a virtual key to tenant, allowed models and limits",
+              "Route by model alias to Bedrock or vLLM, normalising both into OpenAI-style chunks",
+              "Add contract tests run against the OpenAPI spec and against recorded upstream fixtures",
+              "Run a concurrent streaming load and confirm no stream mixing between tenants",
+              "Merge with a changelog entry and a demo GIF of two backends streaming side by side",
+            ],
+            standout:
+              "Contract tests against a published spec show the discipline teams expect from a shared platform service.",
+          },
         },
         {
           title: "Day 83 · Limits, budgets & failover",
@@ -1077,6 +1385,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Make the gateway's own 429s count as backend failures and watch the breaker open on a healthy backend. Separate the two error paths and confirm with metrics.",
             },
           ],
+          assignment: {
+            title: "Add limits and failover with a zero-drop proof",
+            brief:
+              "Wire your Redis Lua limiter, budgets and circuit breakers into the capstone and prove no requests are dropped during a simulated primary outage.",
+            steps: [
+              "Integrate the RPM, TPM and USD limiter with clear 429 responses and Retry-After headers",
+              "Add per-backend circuit breakers and a fallback chain from Bedrock to self-hosted or the reverse",
+              "Kill the primary backend during a steady load test and record success rate and latency",
+              "Add the outage test to CI using the fault proxy from Day 63",
+              "Merge with the outage graph in the README",
+            ],
+            standout:
+              "A zero-drop outage graph in CI is a concrete reliability guarantee, not a claim.",
+          },
         },
         {
           title: "Day 84 · Caching & prompt registry",
@@ -1104,6 +1426,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Remove prompt version from the exact cache key, release v2, then roll back to v1. Find the v2 answers still being served, and restore the key.",
             },
           ],
+          assignment: {
+            title: "Add caching and the registry, then measure savings",
+            brief:
+              "Integrate the two-tier cache and prompt registry into the capstone and measure cost savings on a repetitive workload replay.",
+            steps: [
+              "Add the exact and semantic caches with tenant isolation and TTLs per route",
+              "Load prompts and model configs from the registry by alias and log the bundle hash",
+              "Replay a repetitive workload and compare cost and latency with caching off and on",
+              "Add a cache-bypass header and a purge endpoint for operators",
+              "Merge with a savings table in the README",
+            ],
+            standout:
+              "A measured savings figure on a replay is the number a buyer remembers, and the purge endpoint shows you thought about operating it.",
+          },
         },
         {
           title: "Day 85 · Guardrails & schema enforcement",
@@ -1131,6 +1467,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Make the guardrail service time out. Check that your declared fail-open or fail-closed policy is what actually happens, and that the alert fires.",
             },
           ],
+          assignment: {
+            title: "Add guardrails and pass a red-team suite in CI",
+            brief:
+              "Integrate injection detection, PII redaction and schema repair into the capstone, and run your Day 69 suite plus new cases as a CI job.",
+            steps: [
+              "Add input and output guardrail stages with per-tenant policy",
+              "Add schema enforcement with bounded repair retries for routes that need JSON",
+              "Extend the red-team suite with gateway-specific attacks: header injection and smuggled system prompts",
+              "Run the suite in CI and fail the build on any new leak",
+              "Merge with the suite results and added latency per stage in the README",
+            ],
+            standout:
+              "Red-team tests that block merges show security is part of delivery, which regulated clients look for.",
+          },
         },
         {
           title: "Day 86 · Tracing & cost ledger",
@@ -1158,6 +1508,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Retry ledger writes without an idempotency key and watch spend double for some tenants. Add the key and a daily check for duplicate request ids.",
             },
           ],
+          assignment: {
+            title: "Add tracing and a per-tenant cost ledger dashboard",
+            brief:
+              "Export gen_ai traces and write one ledger row per request with tenant, model, tokens, cost and cache status, then build the live dashboard.",
+            steps: [
+              "Emit OTel spans for every hop and export to Langfuse or Grafana Tempo",
+              "Write ledger rows to Postgres or ClickHouse with idempotent inserts keyed by request id",
+              "Build a dashboard with spend per tenant, cache hit rate, TTFT and error breakdown",
+              "Reconcile ledger totals with your Day 68 method",
+              "Merge with a dashboard screenshot and the provisioning files committed",
+            ],
+            standout:
+              "A live per-tenant cost view is what finance and engineering leaders both ask for, and committing the dashboard as code makes it reproducible.",
+          },
         },
         {
           title: "Day 87 · CI evals & canary engine",
@@ -1185,6 +1549,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Change a model mapping in a file the CI path filter doesn't watch. Notice the gate didn't run, and widen the filter or move all release config under one directory.",
             },
           ],
+          assignment: {
+            title: "Wire CI evals and canary into the capstone",
+            brief:
+              "Add the golden dataset, graders and PR eval Action to the capstone, plus percentage-based traffic splitting with automated rollback.",
+            steps: [
+              "Add the eval workflow so prompt or config changes post a diff and can block merge",
+              "Add a traffic-split config per route with candidate and incumbent targets",
+              "Run a canary end to end and trigger a rollback with a deliberate regression",
+              "Record the drill as a short timeline in docs",
+              "Merge with links to the blocked PR and the rollback timeline",
+            ],
+            standout:
+              "Showing evals and canaries in the same repo proves you can run a full change-management loop for AI, not just pieces of it.",
+          },
         },
         {
           title: "Day 88 · Chaos & security audit",
@@ -1216,6 +1594,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Find one dependency whose real failure behaviour differs from the design doc. Fix whichever is wrong, the code or the doc.",
             },
           ],
+          assignment: {
+            title: "Write the resilience guarantees doc from chaos runs",
+            brief:
+              "Run Redis outage, 429 storm, malformed SSE and key-leak tests against the capstone, then write a resilience guarantees page backed by the results.",
+            steps: [
+              "Test Redis down under both fail-open and fail-closed policies and record what users see",
+              "Run an upstream 429 storm and malformed SSE chunks and record success rate and error handling",
+              "Scan logs, traces and error bodies for keys and PII after the runs",
+              "Write runbooks for the three most likely incidents",
+              "Merge a RESILIENCE.md listing each guarantee, the test that proves it and its result",
+            ],
+            standout:
+              "A guarantees page where every claim links to a test is rare and makes your capstone credible to senior reviewers.",
+          },
         },
         {
           title: "Day 89 · Engineering guide & demo",
@@ -1247,6 +1639,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Run the launch with no cached images and no local env files. Fix any hidden dependency on your machine.",
             },
           ],
+          assignment: {
+            title: "Make the capstone launch in ten minutes for a stranger",
+            brief:
+              "Package the capstone as a one-command Docker Compose demo with synthetic traffic and prebuilt dashboards, and test it with someone who has never seen it.",
+            steps: [
+              "Write a compose file with gateway, Redis, mock and real backends, tracing, ledger and Grafana",
+              "Add a traffic generator that exercises caching, limits, failover and guardrails",
+              "Write a demo script: what to run and what to look at in each dashboard",
+              "Ask a friend to follow the README cold and time them, fixing every point where they get stuck",
+              "Publish a short demo video and pin the repo",
+            ],
+            standout:
+              "A demo a stranger can run in ten minutes gets reviewed; one that needs a call to explain usually does not.",
+          },
         },
         {
           title: "Day 90 · Review & skill-gap calibration",
@@ -1274,6 +1680,20 @@ Output: {"reasoning": "...", "faithful": "pass|fail", "complete": 0-2, "cited": 
               d: "Tear down every AWS resource from the month, check Cost Explorer and the console for anything left running, and confirm the idle run rate is zero.",
             },
           ],
+          assignment: {
+            title: "Map your capstone against ten real job descriptions",
+            brief:
+              "Collect ten senior AI infrastructure or LLMOps job descriptions, map each requirement to proof in your repos, and plan Days 91 to 100 around the gaps.",
+            steps: [
+              "Copy the requirements from ten current postings into one sheet",
+              "Mark each requirement as proven (link to code or write-up), partly proven or missing",
+              "Rank the missing items by how often they appear and how fast you can close them",
+              "Turn the top three gaps into concrete tasks for Days 91 to 100",
+              "Publish a short skills matrix in your portfolio README linking each skill to its proof",
+            ],
+            standout:
+              "A skills matrix that links every claim to code lets a hiring manager verify you in minutes instead of taking your word for it.",
+          },
         },
       ],
       mentalModels: [

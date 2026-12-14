@@ -61,6 +61,20 @@ export const phase4: Phase = {
               d: "Request more CPU than any node has and a nonexistent node label. Read the scheduler events, explain each filter failure, and fix them one at a time.",
             },
           ],
+          assignment: {
+            title: "Annotated trace of one pod's creation",
+            brief:
+              "Follow a single Deployment from kubectl apply to a running container and document every component that touches it, with real log lines as evidence.",
+            steps: [
+              "Raise apiserver, scheduler and kubelet log verbosity on a kind cluster (-v=4) and apply a one-replica Deployment",
+              "Collect the log lines and events for that pod from the API server, controller manager, scheduler, kubelet and containerd",
+              "Capture the etcd keys written (etcdctl get --prefix /registry/pods) and the Endpoints/EndpointSlice change",
+              "Draw a sequence diagram with timestamps and annotate where the AWS VPC CNI would assign the pod IP on EKS",
+              "Publish the diagram and annotated logs as a README in a public k8s-internals repo and link it from LinkedIn",
+            ],
+            standout:
+              "Most candidates can recite the control-plane components; very few can show timestamped evidence of each one acting. It proves you debug Kubernetes from first principles.",
+          },
         },
         {
           title: "Day 92 · Workloads, state & config",
@@ -102,6 +116,20 @@ export const phase4: Phase = {
               d: "Edit a mounted ConfigMap and observe that pods don't restart and env-var config never updates. Switch to a hashed, immutable ConfigMap and confirm the change rolls out.",
             },
           ],
+          assignment: {
+            title: "Reusable StatefulSet chart for a vector DB",
+            brief:
+              "Package Qdrant (or Redis) as a small Helm chart with a StatefulSet, headless Service, PVC templates, PDB and immutable config, ready for others to install.",
+            steps: [
+              "Write the chart with values for replicas, storage class, resources and an immutable ConfigMap name suffixed by a content hash",
+              "Add a PodDisruptionBudget and anti-affinity across zones",
+              "Write a helm test that writes a vector, deletes pod-0 and confirms the data survives",
+              "Lint with helm lint and kubeconform, and add a GitHub Action that runs both on PRs",
+              "Publish the chart in a public repo with a README showing the failover test output",
+            ],
+            standout:
+              "A tested, installable chart is reusable proof of stateful-workload skill, not a screenshot. Reviewers can run it themselves.",
+          },
         },
         {
           title: "Day 93 · GPU scheduling on Kubernetes",
@@ -144,6 +172,20 @@ export const phase4: Phase = {
               d: "Stop the device plugin DaemonSet and watch nvidia.com/gpu disappear from node allocatable and new GPU pods go Pending. Restore it and trace the recovery in events.",
             },
           ],
+          assignment: {
+            title: "GPU sharing benchmark: whole GPU vs time-slicing",
+            brief:
+              "Measure what time-slicing does to inference latency when two vLLM pods share one GPU compared with each pod on its own GPU.",
+            steps: [
+              "Configure the NVIDIA device plugin with a time-slicing ConfigMap (replicas: 2) on a single-GPU node",
+              "Run two small vLLM pods on the shared GPU and benchmark TTFT and ITL p50/p95 under the same load",
+              "Repeat with one pod per GPU (or one pod alone) as the baseline",
+              "Plot the results and note the failure modes: no memory isolation, OOM in one pod affecting the other",
+              "Publish a short write-up with charts and manifests, and when MIG would be the better choice",
+            ],
+            standout:
+              "Hard numbers on GPU sharing trade-offs are exactly what platform teams argue about. It shows you can turn a scheduling feature into a cost and latency decision.",
+          },
         },
         {
           title: "Day 94 · Karpenter for GPU & Spot",
@@ -182,6 +224,20 @@ export const phase4: Phase = {
               d: "Restrict the pool to one scarce Spot instance type in one AZ and watch launches fail. Read the Karpenter controller logs, widen requirements to allow On-Demand and g6, and confirm the fallback.",
             },
           ],
+          assignment: {
+            title: "Karpenter GPU NodePool starter kit",
+            brief:
+              "Build a reusable set of Karpenter v1 NodePool and EC2NodeClass manifests for GPU inference with Spot-first fallback, consolidation and disruption budgets.",
+            steps: [
+              "Write NodePools for CPU, GPU Spot and GPU On-Demand with weights so Spot is tried first",
+              "Set disruption budgets that block consolidation of GPU nodes during business hours",
+              "Record a scale-up from a pending GPU pod: time to node Ready and time to pod Running",
+              "Simulate a Spot interruption with the Karpenter interruption queue and log how pods reschedule",
+              "Publish the kit as a repo with the timings table and a diagram of the fallback order",
+            ],
+            standout:
+              "Measured provisioning times and an interruption log turn Karpenter from a keyword into evidence. Teams running GPUs on EKS can adopt the manifests directly.",
+          },
         },
         {
           title: "Day 95 · Probes & stream-safe rollouts",
@@ -225,6 +281,20 @@ export const phase4: Phase = {
               d: "Remove the startupProbe so liveness fires during weight loading and watch the CrashLoopBackOff. Read the restart count and events, then restore it.",
             },
           ],
+          assignment: {
+            title: "Zero-dropped-streams rolling update, recorded",
+            brief:
+              "Prove with numbers that a rolling update of an SSE streaming service drops zero streams, and show the config that makes it possible.",
+            steps: [
+              "Write a load script that holds 200 concurrent SSE streams of 60–120 seconds and records every stream's outcome",
+              "Run a rolling update with default settings and count broken streams as the baseline",
+              "Add startupProbe, preStop sleep, terminationGracePeriodSeconds and an in-app SIGTERM drain, then rerun",
+              "Record the terminal or a dashboard during the second run",
+              "Publish a before/after write-up with the video, counts and exact manifest diff",
+            ],
+            standout:
+              "Before/after counts of broken streams is a rare, concrete reliability result. It shows you understand the endpoint, proxy and app shutdown sequence end to end.",
+          },
         },
         {
           title: "Day 96 · KEDA on inference queue depth",
@@ -267,6 +337,20 @@ export const phase4: Phase = {
               d: "Break the Prometheus address and check the ScaledObject status, KEDA operator logs and HPA events. Decide and document the fallback replica count (the fallback setting) for when the metric is missing.",
             },
           ],
+          assignment: {
+            title: "KEDA autoscaling demo with a scale timeline",
+            brief:
+              "Autoscale vLLM on queue depth with KEDA and produce a single chart that lines up load, waiting requests, replicas and TTFT over time.",
+            steps: [
+              "Create a ScaledObject on vllm:num_requests_waiting with a Prometheus trigger, min 1 and max 3 replicas",
+              "Run a stepped load profile (low, spike, sustained, drop)",
+              "Export Prometheus series for request rate, waiting requests, replicas and TTFT p95",
+              "Plot them on one shared time axis and mark scale-out and scale-in events",
+              "Publish the chart, manifests and a short analysis of lag and cooldown tuning",
+            ],
+            standout:
+              "One clear timeline shows you understand why CPU-based autoscaling fails for LLMs and how long GPU scale-out really takes. It makes a strong LinkedIn post and interview prop.",
+          },
         },
         {
           title: "Day 97 · Helm, Kustomize & Argo CD",
@@ -307,6 +391,20 @@ export const phase4: Phase = {
               d: "kubectl scale the gateway to 1 by hand and watch selfHeal revert it. Then push a broken manifest, see the sync fail, and recover by reverting the commit.",
             },
           ],
+          assignment: {
+            title: "One-command GitOps bootstrap repo",
+            brief:
+              "Turn your gateway and inference stack into an Argo CD app-of-apps repo that a reviewer can bootstrap on a fresh cluster with one command.",
+            steps: [
+              "Structure the repo as base plus dev and prod overlays (Kustomize or Helm values)",
+              "Add an ApplicationSet that creates one Application per environment",
+              "Add sync waves so CRDs and namespaces apply before workloads, plus health checks",
+              "Write a bootstrap script that installs Argo CD and the root app on kind",
+              "Publish the repo with a 2-minute screen recording of a fresh-cluster bootstrap",
+            ],
+            standout:
+              "A reviewer can reproduce your whole platform from Git in minutes. That is the delivery maturity platform teams screen for.",
+          },
         },
         {
           title: "Day 98 · EKS security",
@@ -348,6 +446,20 @@ export const phase4: Phase = {
               d: "Apply default-deny without a DNS rule and watch the gateway fail to resolve anything. Diagnose with a debug pod, then add the minimum allow rules.",
             },
           ],
+          assignment: {
+            title: "EKS security posture report for your stack",
+            brief:
+              "Audit your own cluster against the EKS best practices and Pod Security Standards, fix the findings, and publish the before/after report.",
+            steps: [
+              "Run kube-bench and a Pod Security Standards dry run (restricted) and record every finding",
+              "Replace any static credentials with EKS Pod Identity and verify with aws sts get-caller-identity from a pod",
+              "Add default-deny NetworkPolicies and prove lateral traffic is blocked with a curl test",
+              "Re-run the scans and table the before/after finding counts",
+              "Publish the report with policies and test commands in your platform repo",
+            ],
+            standout:
+              "A self-audit with fixed findings shows security judgement, not just configuration. Regulated-industry clients look for exactly this.",
+          },
         },
         {
           title: "Day 99 · Multi-region DR & runbooks",
@@ -390,6 +502,20 @@ export const phase4: Phase = {
               d: "Fail the primary health check (block the health path) and measure time until Route 53 and the gateway route to the secondary. Note what broke that the runbook didn't cover.",
             },
           ],
+          assignment: {
+            title: "Game-day: Route 53 failover drill",
+            brief:
+              "Run a timed regional failover drill for your gateway using Route 53 health checks and record the real recovery time.",
+            steps: [
+              "Deploy the gateway in two regions behind Route 53 failover records with health checks",
+              "Run steady synthetic traffic and record success rate per second",
+              "Break the primary region (scale to zero or block the health check) and time detection and failover",
+              "Write the post-drill report: RTO measured vs target, errors seen, and what you would change",
+              "Publish the report and the runbook it validated",
+            ],
+            standout:
+              "Measured RTO from a real drill beats any DR diagram. It shows you test recovery instead of assuming it.",
+          },
         },
         {
           title: "Day 100 · End-to-end production simulation",
@@ -421,6 +547,20 @@ export const phase4: Phase = {
               d: "Ask a friend, or a script with random choice, to inject one unannounced fault during the run (Redis kill, Bedrock quota cut, bad config commit). Follow the runbook and record time to detect and to mitigate.",
             },
           ],
+          assignment: {
+            title: "Production simulation report with SLO scorecard",
+            brief:
+              "Write up the full release, surge, canary, node failure and cost audit as an engineering report with an SLO scorecard.",
+            steps: [
+              "Define the SLOs before the run: p95 TTFT, availability and cost per 1M tokens",
+              "Capture dashboards and logs for each phase of the simulation",
+              "Fill a scorecard: target, measured, pass/fail, and the cause of any miss",
+              "List the three fixes you would make next and their expected effect",
+              "Publish the report as the top-level summary of your platform repo",
+            ],
+            standout:
+              "An SLO scorecard from a realistic simulation reads like work from a real on-call team. It gives interviewers numbers to dig into.",
+          },
         },
       ],
       mentalModels: [
@@ -537,6 +677,20 @@ export const phase4: Phase = {
               d: "Ask someone (or a fresh AI agent with no context) to follow the README exactly and list every place they got stuck. Fix each one.",
             },
           ],
+          assignment: {
+            title: "3-minute walkthrough video of repo 1",
+            brief:
+              "Record a short walkthrough of the cloud platform repo that a busy hiring manager can watch instead of reading.",
+            steps: [
+              "Write a 6-point script: problem, architecture, one key trade-off, demo, numbers, teardown",
+              "Show terraform apply output, the running service and one dashboard",
+              "Keep it under 3 minutes; cut anything that does not show a decision or a number",
+              "Add captions and a thumbnail with the headline number",
+              "Embed the video at the top of the README and pin the repo",
+            ],
+            standout:
+              "Most reviewers never clone a repo; a short video gets your architecture seen in the first minute. It also shows you can explain technical work clearly.",
+          },
         },
         {
           title: "Day 102 · Flagship repo 2: inference",
@@ -568,6 +722,20 @@ export const phase4: Phase = {
               d: "Check every number in the README traces to a committed raw result file, and that the cost math states its assumptions (utilisation, pricing date, region).",
             },
           ],
+          assignment: {
+            title: "Interactive cost-crossover calculator page",
+            brief:
+              "Turn your Bedrock vs SageMaker vs self-hosted benchmark into a small public web page where anyone can enter traffic and see the cheapest option.",
+            steps: [
+              "Extract the measured throughput and prices into a JSON file with sources and dates",
+              "Build a single static page with inputs for requests per day, tokens per request and GPU utilisation",
+              "Show cost per 1M tokens for each option and the crossover point",
+              "Add a 'how this was measured' section linking the benchmark harness",
+              "Publish it on your portfolio site and link it from the repo README",
+            ],
+            standout:
+              "A usable tool built on your own measurements gets shared and bookmarked. It proves cost engineering, which is what CTOs pay consultants for.",
+          },
         },
         {
           title: "Day 103 · Flagship repo 3: gateway",
@@ -599,6 +767,20 @@ export const phase4: Phase = {
               d: "Time yourself reading only the README top section and diagram. If the value and the numbers aren't clear in five minutes, rewrite the top.",
             },
           ],
+          assignment: {
+            title: "Gateway quick-start in under 10 minutes",
+            brief:
+              "Make the gateway repo runnable by a stranger in under 10 minutes and prove it with a timed fresh-machine run.",
+            steps: [
+              "Write a docker compose quick-start with seeded keys, a mock backend and dashboards",
+              "Add a make demo target that sends synthetic traffic and opens Grafana",
+              "Time a full run on a clean machine or a fresh cloud VM and fix every snag",
+              "Add a troubleshooting section for the snags you hit",
+              "Publish the quick-start with the measured setup time in the README",
+            ],
+            standout:
+              "A demo that works first time signals production discipline. A reviewer who runs it in 10 minutes has already started trusting you.",
+          },
         },
         {
           title: "Day 104 · Two case studies",
@@ -630,6 +812,20 @@ export const phase4: Phase = {
               d: "Have one engineer check the technical claims and one non-specialist summarise the article back to you in two sentences. Fix what either misread.",
             },
           ],
+          assignment: {
+            title: "Case study with a real failure post-mortem",
+            brief:
+              "Make one of the two case studies centre on something that broke during the 120 days and how you found and fixed it.",
+            steps: [
+              "Pick the most instructive failure from your break-fix notes",
+              "Write it as timeline, symptoms, investigation, root cause, fix and prevention",
+              "Include the actual graph or log line that cracked it",
+              "End with the measured improvement after the fix",
+              "Publish on your portfolio blog and cross-post to a developer community",
+            ],
+            standout:
+              "Honest post-mortems read as senior experience and are rare in portfolios. They show how you think under pressure, which interviews try to test.",
+          },
         },
         {
           title: "Day 105 · Resume for AI infrastructure",
@@ -661,6 +857,20 @@ export const phase4: Phase = {
               d: "Give it to someone for six seconds and ask what role you're targeting and your best result. If they can't say, tighten the top third.",
             },
           ],
+          assignment: {
+            title: "Three role-targeted resume variants",
+            brief:
+              "Produce three versions of the resume for AI infrastructure, LLMOps and cloud platform roles, each matched against real job descriptions.",
+            steps: [
+              "Collect five current job descriptions for each role type",
+              "Pull the repeated requirements into a keyword table per role",
+              "Rewrite the top third of the resume for each variant, leading with the matching numbers from your repos",
+              "Run each through an ATS parser and check that sections and dates parse cleanly",
+              "Save the three PDFs with a one-line note on when to use each",
+            ],
+            standout:
+              "Tailored variants backed by measured results get past both ATS filters and a human skim. They stop you sending one generic resume everywhere.",
+          },
         },
         {
           title: "Day 106 · Profiles & consulting offers",
@@ -692,6 +902,20 @@ export const phase4: Phase = {
               d: "Read resume, GitHub, LinkedIn and offer sheet side by side and confirm role, claims and numbers match exactly.",
             },
           ],
+          assignment: {
+            title: "Audit-offer section on your portfolio",
+            brief:
+              "Add a short page for the 'LLM inference cost and latency audit' offer, with scope, deliverables and a sample report.",
+            steps: [
+              "Define the fixed scope: inputs you need, what you measure and the timeline",
+              "List the deliverables: findings report, cost model and prioritised fixes",
+              "Build a redacted sample report from your own benchmark repo",
+              "Add a clear contact call to action and the questions you ask first",
+              "Publish the page and link it from LinkedIn's featured section",
+            ],
+            standout:
+              "A fixed-scope offer with a sample deliverable makes it easy for a client to say yes. It shows you think about business outcomes, not hours.",
+          },
         },
         {
           title: "Day 107 · System design: multi-tenant serving",
@@ -723,6 +947,20 @@ export const phase4: Phase = {
               d: "Watch it back and note where you skipped requirements, hand-waved numbers or didn't name a trade-off. Redo the weakest five minutes.",
             },
           ],
+          assignment: {
+            title: "Recorded design walkthrough with capacity maths",
+            brief:
+              "Record yourself presenting the multi-tenant serving design in 30 minutes and publish the board and the capacity maths.",
+            steps: [
+              "Draw the design in Excalidraw: ingress, auth, rate limits, cache, routing, GPU pools, fallback",
+              "Write the capacity maths: requests per second, tokens per second, GPUs needed and monthly cost",
+              "Record a timed 30-minute walkthrough, then watch it and note gaps",
+              "Fix the gaps and redo the hardest 5 minutes",
+              "Publish the board and maths as a blog post",
+            ],
+            standout:
+              "A public design with real capacity maths is a ready-made interview answer and a credibility signal for clients. Watching yourself fixes habits mock interviews miss.",
+          },
         },
         {
           title: "Day 108 · System design: regulated RAG",
@@ -754,6 +992,20 @@ export const phase4: Phase = {
               d: "Check every security claim maps to a specific AWS control or code path, and that you can say how an auditor would verify it.",
             },
           ],
+          assignment: {
+            title: "Compliance mapping table for the RAG design",
+            brief:
+              "Map every control in your regulated RAG design to the SOC 2 and HIPAA requirement it serves, and the AWS service that implements it.",
+            steps: [
+              "List the controls: PrivateLink, KMS, guardrails, audit logs, access reviews, data capture, retention",
+              "Map each to the requirement category it addresses (encryption, access, audit, integrity)",
+              "Name the AWS service and evidence an auditor would ask for",
+              "Mark the gaps your design does not cover yet",
+              "Publish the table as an appendix to the design write-up",
+            ],
+            standout:
+              "Being able to show how architecture becomes audit evidence is what regulated buyers need. Few engineers can do it.",
+          },
         },
         {
           title: "Day 109 · War-story drills",
@@ -795,6 +1047,20 @@ export const phase4: Phase = {
               d: "Each story must name a metric, a tool or query, and a number. Rewrite any story that could have been told by someone who wasn't there.",
             },
           ],
+          assignment: {
+            title: "Incident library as public mini post-mortems",
+            brief:
+              "Turn the six war stories into short, written post-mortems you can link to and rehearse from.",
+            steps: [
+              "Write each in the same format: impact, detection, root cause, fix, prevention, in under 250 words",
+              "Attach the graph, log line or config diff that proves each one",
+              "Record a 2-minute spoken version of each and time it",
+              "Tighten any answer that runs long or skips the root cause",
+              "Publish them as a single 'incident library' page on your site",
+            ],
+            standout:
+              "Written, evidence-backed incidents make your interview stories checkable. They also show you treat failures as learning, not secrets.",
+          },
         },
         {
           title: "Day 110 · Full timed mock loop",
@@ -826,6 +1092,20 @@ export const phase4: Phase = {
               d: "Compare scores and recordings against your earlier design drill and note which habits improved and which didn't.",
             },
           ],
+          assignment: {
+            title: "Peer mock loop with a scored rubric",
+            brief:
+              "Run the full mock loop with a real person, using a written rubric, and act on the scores the same day.",
+            steps: [
+              "Write a rubric for each round with 4–5 scored criteria",
+              "Book a peer from an engineering community or a mock interview platform",
+              "Run the full loop on camera and collect their scores and notes",
+              "Fix the lowest-scoring area immediately with a focused drill",
+              "Save the rubric, scores and fix notes in your prep repo",
+            ],
+            standout:
+              "Scored feedback from someone else catches blind spots self-review cannot. It turns 'I prepared' into measured improvement.",
+          },
         },
       ],
       mentalModels: [
@@ -929,6 +1209,20 @@ export const phase4: Phase = {
               d: "Remove any target where you can't name a specific reason your work is relevant to them; replace it with a better one.",
             },
           ],
+          assignment: {
+            title: "Stack-matched target map",
+            brief:
+              "For each of the top 15 targets, record their public AI stack and which of your repos speaks to it.",
+            steps: [
+              "Find stack evidence: job descriptions, engineering blogs, talks, GitHub orgs",
+              "Record cloud, model providers, serving stack and visible pain points",
+              "Match each target to the most relevant repo or case study",
+              "Write a one-line hook per target based on that match",
+              "Keep it as columns in your pipeline tracker for outreach",
+            ],
+            standout:
+              "Outreach that references a company's real stack gets replies. The map also makes every later application faster and sharper.",
+          },
         },
         {
           title: "Day 112 · Wave 1 applications & outreach",
@@ -960,6 +1254,20 @@ export const phase4: Phase = {
               d: "Before sending, swap the company name for another. If the note still makes sense, it isn't specific enough; rewrite it.",
             },
           ],
+          assignment: {
+            title: "Company teardown post for a top target",
+            brief:
+              "Write a respectful public analysis of how a target company could serve its AI features more cheaply or reliably, based only on public information.",
+            steps: [
+              "Pick a target with public AI features and visible engineering signals",
+              "Describe the likely architecture from public sources and state your assumptions",
+              "Suggest 2–3 improvements with rough cost or latency reasoning from your benchmarks",
+              "Keep the tone constructive, and don't make claims about their internals as fact",
+              "Publish it and send the link to the relevant engineering lead with a short note",
+            ],
+            standout:
+              "Doing a small piece of the job before you are hired is the strongest proof of fit. It also starts a technical conversation instead of a screening call.",
+          },
         },
         {
           title: "Day 113 · Publish a technical breakdown",
@@ -991,6 +1299,20 @@ export const phase4: Phase = {
               d: "Confirm every number in the post matches the repo results and that caveats (hardware, model, workload) are stated in the post itself.",
             },
           ],
+          assignment: {
+            title: "Benchmark chart thread with the raw data",
+            brief:
+              "Publish the technical breakdown as a post with one clear chart and a link to the raw data so people can check it.",
+            steps: [
+              "Pick the single most surprising number from your benchmarks",
+              "Make one clean chart that shows it without explanation",
+              "Write the post: claim, chart, method in three lines, link to data and harness",
+              "Prepare answers to the three objections you expect",
+              "Publish and reply to every technical comment within a day",
+            ],
+            standout:
+              "Posting reproducible data invites experts to engage rather than dismiss. Good technical replies often turn into inbound leads.",
+          },
         },
         {
           title: "Day 114 · Wave 2 & contract proposals",
@@ -1022,6 +1344,20 @@ export const phase4: Phase = {
               d: "Read each proposal as the client: can you tell in 30 seconds what you get, when, and how success is measured?",
             },
           ],
+          assignment: {
+            title: "Outcome-based proposal template",
+            brief:
+              "Write a reusable contract proposal template built around outcomes and measured baselines, not hours.",
+            steps: [
+              "Structure it as problem, baseline measurement, target outcome, scope, deliverables, timeline, price structure",
+              "Add a section on how success will be measured with their own metrics",
+              "Include out-of-scope items and assumptions",
+              "Fill it in for one real lead from your pipeline",
+              "Send it and save the template in your consulting folder",
+            ],
+            standout:
+              "Proposals tied to measured outcomes stand out against generic hourly bids. They show you think about the client's results.",
+          },
         },
         {
           title: "Day 115 · Live coding & IaC speed drill",
@@ -1053,6 +1389,20 @@ export const phase4: Phase = {
               d: "Compare each drill with your polished version and list what you forgot; drill those parts again tomorrow.",
             },
           ],
+          assignment: {
+            title: "Timed drill recordings with a mistake log",
+            brief:
+              "Record two 45-minute Terraform/Kubernetes/Python drills and keep a log of every mistake and its fix.",
+            steps: [
+              "Pick two realistic prompts, such as a private ECS service module and an async gateway endpoint",
+              "Record your screen while solving under a strict timer",
+              "Run checkov, kubeconform or tests at the end and log every error",
+              "Redo the weakest drill the next morning and compare times",
+              "Commit the solutions and the mistake log to your prep repo",
+            ],
+            standout:
+              "A mistake log turns practice into measurable progress. Speed and correctness under a timer are exactly what live rounds test.",
+          },
         },
         {
           title: "Day 116 · Follow-ups & discovery prep",
@@ -1084,6 +1434,20 @@ export const phase4: Phase = {
               d: "Each follow-up must contain one new piece of information or proof; delete any that only says 'checking in'.",
             },
           ],
+          assignment: {
+            title: "Value-add follow-up with a mini artifact",
+            brief:
+              "Follow up on Wave 1 with something small and useful for each contact instead of a 'just checking in' note.",
+            steps: [
+              "For each open lead, pick one relevant artifact: a chart, a config snippet, a short note on their stack",
+              "Write a 3–4 sentence follow-up that leads with the artifact",
+              "Prepare a discovery question list tailored to each conversation",
+              "Track each follow-up date and response in the pipeline",
+              "Send the follow-ups and log them in the tracker",
+            ],
+            standout:
+              "Follow-ups that give something are remembered and answered. It shows the generosity clients and managers want in a consultant or teammate.",
+          },
         },
         {
           title: "Day 117 · Wave 3 & referrals",
@@ -1115,6 +1479,20 @@ export const phase4: Phase = {
               d: "Compute reply rate and screen rate by channel (cold application, direct note, referral) and shift effort towards what converts.",
             },
           ],
+          assignment: {
+            title: "Portfolio update note for your network",
+            brief:
+              "Write one short update to past clients and peers that explains your new focus and links your three strongest proofs.",
+            steps: [
+              "Write 5 sentences: what you built, the headline numbers, the roles or projects you want",
+              "Link the three flagship repos or case studies",
+              "Personalise the first line for each recipient",
+              "Ask for one specific thing: an introduction, feedback, or a referral",
+              "Send it to your warm list and log replies",
+            ],
+            standout:
+              "Warm referrals convert far better than cold applications. A clear, proof-backed ask makes it easy for people to help you.",
+          },
         },
         {
           title: "Day 118 · Blind spots & take-home readiness",
@@ -1146,6 +1524,20 @@ export const phase4: Phase = {
               d: "Answer the original question aloud again in two minutes and check it now includes specifics and a trade-off.",
             },
           ],
+          assignment: {
+            title: "Gap-closing mini-lab published",
+            brief:
+              "Take the biggest question you could not answer in a screen and build a small lab that answers it, then publish it.",
+            steps: [
+              "Write down the exact question and why your answer was weak",
+              "Build a focused lab or reference note in under 3 hours",
+              "Include numbers or a working example, not just reading notes",
+              "Add it to your prep repo with the original question as the title",
+              "Publish a short post and send it to the interviewer if appropriate",
+            ],
+            standout:
+              "Closing a gap publicly shows you learn fast and follow through. Sending it back to an interviewer can reopen a closed door.",
+          },
         },
         {
           title: "Day 119 · Negotiation playbook",
@@ -1177,6 +1569,20 @@ export const phase4: Phase = {
               d: "Role-play the offer and counter conversation with a friend or an AI playing a tough recruiter, and refine the scripts where you hesitated.",
             },
           ],
+          assignment: {
+            title: "Negotiation sheet with sourced market data",
+            brief:
+              "Build a negotiation sheet whose bands come from sourced market data, plus scripts for the three most likely conversations.",
+            steps: [
+              "Collect compensation data from reputable sources and record the source and date for each figure",
+              "Set target, acceptable and walk-away numbers for full-time and contract",
+              "List non-salary terms: equity, scope, IP, cloud-cost pass-through, notice period",
+              "Write short scripts for a first offer, a counter and a scope-creep conversation",
+              "Save the sheet privately and rehearse the scripts aloud once",
+            ],
+            standout:
+              "Numbers backed by sources keep you calm and credible when negotiating. Clear terms protect you from underpricing contract work.",
+          },
         },
         {
           title: "Day 120 · Retrospective & operating rhythm",
@@ -1208,6 +1614,20 @@ export const phase4: Phase = {
               d: "Name the single biggest change to make next week based on the data, and schedule it.",
             },
           ],
+          assignment: {
+            title: "Public 120-day retrospective",
+            brief:
+              "Publish a retrospective on the 120 days: what you built, what the numbers were, what failed and what comes next.",
+            steps: [
+              "Collect the metrics: repos shipped, benchmarks, applications, replies, interviews",
+              "Pick the three most useful technical lessons and one thing you would do differently",
+              "Link every flagship repo and case study",
+              "Set the weekly operating rhythm you will keep from now on",
+              "Publish on your site and LinkedIn",
+            ],
+            standout:
+              "A transparent retrospective shows consistency and self-awareness over a long effort. It also gives your network one link that summarises all your proof.",
+          },
         },
       ],
       mentalModels: [
