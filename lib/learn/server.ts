@@ -4,13 +4,14 @@ import { cookies, headers } from "next/headers";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { aiSystemsArchitect } from "@/lib/learn/ai-systems-architect";
+import { llmopsCloud } from "@/lib/learn/llmops-cloud";
 import type { Progress, Roadmap } from "@/lib/learn/model";
 
 // /learn is private: every page and action checks isOwner() itself. A check
 // in the layout alone would not hold, because layouts don't re-render on
 // client navigation.
 
-export const roadmaps: Roadmap[] = [aiSystemsArchitect];
+export const roadmaps: Roadmap[] = [aiSystemsArchitect, llmopsCloud];
 export const getRoadmap = (slug: string) => roadmaps.find((r) => r.slug === slug);
 
 export const COOKIE = { name: "learn_owner", path: "/learn" } as const;

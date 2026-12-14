@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aiSystemsArchitect } from "@/lib/learn/ai-systems-architect";
+import { llmopsCloud } from "@/lib/learn/llmops-cloud";
 import { allIds, itemText, nodes, slug, type Roadmap } from "@/lib/learn/model";
 
 // Every roadmap registered in lib/learn/server.ts
-const roadmaps: Roadmap[] = [aiSystemsArchitect];
+const roadmaps: Roadmap[] = [aiSystemsArchitect, llmopsCloud];
 
 test("slug makes short, stable, url-safe ids", () => {
   assert.equal(slug("CAP theorem"), "cap-theorem");
